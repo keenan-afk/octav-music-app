@@ -56,10 +56,23 @@ export function HomeView({
   }, [user?.displayName, effectiveDisplayName, greetingIdx]);
 
   // Trending Tracks & Live Top Charts (Regional)
-  const [trendingTracks, setTrendingTracks] = useState([]);
-  const [chartTracks, setChartTracks] = useState([]);
-  const [categoryTracks, setCategoryTracks] = useState([]);
-  const [isLoadingCategory, setIsLoadingCategory] = useState(false);
+  const [chartsState, setChartsState] = useState({ region: '', chartTracks: [], trendingTracks: [] });
+  const chartTracks = useMemo(
+    () => (chartsState.region === region ? chartsState.chartTracks : []),
+    [chartsState, region]
+  );
+  const trendingTracks = useMemo(
+    () => (chartsState.region === region ? chartsState.trendingTracks : []),
+    [chartsState, region]
+  );
+
+  const activeCategoryKey = `${effectiveFilter}:${region}`;
+  const [categoryState, setCategoryState] = useState({ key: '', tracks: [], loadingKey: '' });
+  const categoryTracks = useMemo(
+    () => (categoryState.key === activeCategoryKey ? categoryState.tracks : []),
+    [categoryState, activeCategoryKey]
+  );
+  const isLoadingCategory = effectiveFilter !== 'All' && categoryState.loadingKey === activeCategoryKey;
 
   useEffect(() => {
     let active = true;
@@ -68,11 +81,12 @@ export function HomeView({
         const charts = await fetchTopCharts(region, 25);
         if (!active) return;
         if (charts.length > 0) {
-          setChartTracks(charts);
-          setTrendingTracks(charts.slice(0, 12));
+          setChartsState({ region, chartTracks: charts, trendingTracks: charts.slice(0, 12) });
         } else {
           const trending = await fetchTrendingTracks(region, 12);
-          if (active && trending.length > 0) setTrendingTracks(trending);
+          if (active) {
+            setChartsState({ region, chartTracks: [], trendingTracks: trending.length > 0 ? trending : [] });
+          }
         }
       } catch (err) {
         console.warn('Failed loading trending/chart tracks:', err);
@@ -87,19 +101,31 @@ export function HomeView({
   useEffect(() => {
     if (effectiveFilter === 'All') return;
     let active = true;
+    const targetKey = `${effectiveFilter}:${region}`;
     queueMicrotask(() => {
-      if (active) setIsLoadingCategory(true);
+      if (active) {
+        setCategoryState((prev) => ({
+          key: prev.key === targetKey ? prev.key : '',
+          tracks: prev.key === targetKey ? prev.tracks : [],
+          loadingKey: targetKey,
+        }));
+      }
     });
     fetchCategoryFeed(effectiveFilter, region)
       .then((list) => {
-        if (active) setCategoryTracks(Array.isArray(list) ? list : []);
+        if (active) {
+          setCategoryState({
+            key: targetKey,
+            tracks: Array.isArray(list) ? list : [],
+            loadingKey: '',
+          });
+        }
       })
       .catch((err) => {
         console.warn(`Failed loading ${effectiveFilter} feed:`, err);
-        if (active) setCategoryTracks([]);
-      })
-      .finally(() => {
-        if (active) setIsLoadingCategory(false);
+        if (active) {
+          setCategoryState({ key: targetKey, tracks: [], loadingKey: '' });
+        }
       });
     return () => {
       active = false;
@@ -210,12 +236,12 @@ export function HomeView({
     }));
   }, [chartTracks, trendingTracks]);
 
-  // Dynamic Filter Modes
-  const isAll = activeFilter === 'All';
-  const isIndo = activeFilter === 'Indo Hits';
-  const isRock = activeFilter === 'Rock';
-  const isAcoustic = activeFilter === 'Acoustic';
-  const isTrending = activeFilter === 'Trending';
+  // Dynamic Filter Modes (strictly derived from effectiveFilter)
+  const isAll = effectiveFilter === 'All';
+  const isIndo = effectiveFilter === 'Indo Hits';
+  const isRock = effectiveFilter === 'Rock';
+  const isAcoustic = effectiveFilter === 'Acoustic';
+  const isTrending = effectiveFilter === 'Trending';
 
   const toShelfItems = (list, prefix) =>
     (list || []).map((t, idx) => ({
@@ -239,33 +265,41 @@ export function HomeView({
     });
   };
 
-  // Dedicated category shelf items (powered by distinct API feeds per tab)
+  // Dedicated category shelf items (powered by distinct region-aware API feeds per tab)
   const rockTracks = useMemo(() => {
-    if (isRock && categoryTracks.length > 0) {
-      return toShelfItems(categoryTracks, 'Rock');
+    if (isRock) {
+      if (categoryTracks.length > 0) return toShelfItems(categoryTracks, 'Rock');
+      if (isLoadingCategory) return [];
     }
     const rockKeywords = ['rock', 'metal', 'alternative', 'punk', 'grunge', 'hard rock'];
-    const rockArtists = ['dewa', 'sheila', 'noah', 'peterpan', 'queen', 'nirvana', 'guns n', 'avenged', 'oasis', 'radiohead', 'arctic monkeys', 'coldplay', 'linkin park', 'padi', 'slank', 'kotak', 'gigi'];
+    const globalRockArtists = ['queen', 'nirvana', 'guns n', 'avenged', 'oasis', 'radiohead', 'arctic monkeys', 'coldplay', 'linkin park', 'metallica'];
+    const rockArtists = region === 'ID'
+      ? [...globalRockArtists, 'dewa', 'sheila', 'noah', 'peterpan', 'padi', 'slank', 'kotak', 'gigi']
+      : globalRockArtists;
     return allTimeHits.filter((h) => {
       const gen = (h.trackData?.genre || '').toLowerCase();
       const art = (h.artist || '').toLowerCase();
       return rockKeywords.some((k) => gen.includes(k)) || rockArtists.some((a) => art.includes(a));
     });
-  }, [isRock, categoryTracks, allTimeHits]);
+  }, [isRock, isLoadingCategory, categoryTracks, allTimeHits, region]);
 
   const indoTracks = useMemo(() => {
     if (isIndo && categoryTracks.length > 0) {
       return toShelfItems(categoryTracks, 'Indo Hits');
     }
-    return region === 'ID' ? allTimeHits : [];
-  }, [isIndo, categoryTracks, allTimeHits, region]);
+    return region === 'ID' && !isLoadingCategory ? allTimeHits : [];
+  }, [isIndo, isLoadingCategory, categoryTracks, allTimeHits, region]);
 
   const acousticTracks = useMemo(() => {
-    if (isAcoustic && categoryTracks.length > 0) {
-      return toShelfItems(categoryTracks, 'Acoustic');
+    if (isAcoustic) {
+      if (categoryTracks.length > 0) return toShelfItems(categoryTracks, 'Acoustic');
+      if (isLoadingCategory) return [];
     }
     const acousticKeywords = ['acoustic', 'unplugged', 'folk', 'singer/songwriter', 'indie', 'jazz', 'soul'];
-    const acousticArtists = ['payung teduh', 'tulus', 'fiersa', 'pamungkas', 'hindia', 'feast', 'nadin', 'sal priadi', 'ed sheeran', 'john mayer', 'norah jones'];
+    const globalAcousticArtists = ['ed sheeran', 'john mayer', 'norah jones', 'jason mraz', 'vance joy', 'james bay', 'tracy chapman', 'jack johnson', 'hozier'];
+    const acousticArtists = region === 'ID'
+      ? [...globalAcousticArtists, 'payung teduh', 'tulus', 'fiersa', 'pamungkas', 'hindia', 'feast', 'nadin', 'sal priadi', 'fourtwnty']
+      : globalAcousticArtists;
     return allTimeHits.filter((h) => {
       const gen = (h.trackData?.genre || '').toLowerCase();
       const tit = (h.title || '').toLowerCase();
@@ -277,7 +311,7 @@ export function HomeView({
         acousticArtists.some((a) => art.includes(a))
       );
     });
-  }, [isAcoustic, categoryTracks, allTimeHits]);
+  }, [isAcoustic, isLoadingCategory, categoryTracks, allTimeHits, region]);
 
   const trendingDisplayTracks = useMemo(() => {
     if (isTrending && categoryTracks.length > 0) return categoryTracks;
@@ -289,7 +323,7 @@ export function HomeView({
     <div className="w-full h-full overflow-y-auto scrollbar-none pb-44">
       {/* Sticky Top Filter Bar with Region Switcher */}
       <TopFilterBar
-        activeFilter={activeFilter}
+        activeFilter={effectiveFilter}
         onSelectFilter={setActiveFilter}
         region={region}
         onToggleRegion={onToggleRegion}
@@ -385,7 +419,7 @@ export function HomeView({
             {isLoadingCategory && categoryTrackList.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3 text-white/50">
                 <Loader2 className="w-6 h-6 animate-spin text-[#1ed760]" />
-                <span className="text-xs font-semibold">Loading {activeFilter} catalog...</span>
+                <span className="text-xs font-semibold">Loading {effectiveFilter} catalog...</span>
               </div>
             ) : (
               <>
@@ -403,7 +437,7 @@ export function HomeView({
                 {categoryTrackList.length > 0 && (
                   <div className="px-4 pt-3 pb-2">
                     <h3 className="text-sm font-extrabold text-white/80 tracking-tight mb-2">
-                      Top {activeFilter} Picks
+                      Top {effectiveFilter} Picks
                     </h3>
                     <div className="flex flex-col gap-1.5">
                       {categoryTrackList.map((track, idx) => {

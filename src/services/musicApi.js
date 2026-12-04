@@ -1718,42 +1718,94 @@ const CATEGORY_QUERIES = {
     'Juicy Luicy Lantas',
     'Lyodra Pesan Terakhir',
   ],
-  Rock: [
-    "Guns N' Roses Sweet Child O' Mine",
-    'Queen Bohemian Rhapsody',
-    'Nirvana Smells Like Teen Spirit',
-    'Linkin Park Numb',
-    'Avenged Sevenfold Dear God',
-    'Arctic Monkeys Do I Wanna Know',
-    'Oasis Wonderwall',
-    'Metallica Enter Sandman',
-    'Red Hot Chili Peppers Californication',
-    'Bon Jovi Livin On A Prayer',
-  ],
-  Acoustic: [
-    'Payung Teduh Akad',
-    'John Mayer Slow Dancing in a Burning Room',
-    'Pamungkas To The Bone',
-    'Ed Sheeran Photograph',
-    'Banda Neira Sampai Jadi Debu',
-    'Fiersa Besari Celengan Rindu',
-    'Tulus Monokrom',
-    'John Mayer Gravity',
-    'Jason Mraz I Wont Give Up',
-    'Fourtwnty Zona Nyaman',
-  ],
+  Rock: {
+    ID: [
+      "Guns N' Roses Sweet Child O' Mine",
+      'Dewa 19 Separuh Nafas',
+      'Sheila On 7 Sebuah Kisah Klasik',
+      'Linkin Park Numb',
+      'Queen Bohemian Rhapsody',
+      'Avenged Sevenfold Dear God',
+      'Nirvana Smells Like Teen Spirit',
+      'Arctic Monkeys Do I Wanna Know',
+      'Noah Walau Habis Terang',
+      'Oasis Wonderwall',
+    ],
+    US: [
+      "Guns N' Roses Sweet Child O' Mine",
+      'Queen Bohemian Rhapsody',
+      'Nirvana Smells Like Teen Spirit',
+      'Linkin Park Numb',
+      'Avenged Sevenfold Dear God',
+      'Arctic Monkeys Do I Wanna Know',
+      'Oasis Wonderwall',
+      'Metallica Enter Sandman',
+      'Red Hot Chili Peppers Californication',
+      'Bon Jovi Livin On A Prayer',
+    ],
+  },
+  Acoustic: {
+    ID: [
+      'Payung Teduh Akad',
+      'Pamungkas To The Bone',
+      'Banda Neira Sampai Jadi Debu',
+      'Fiersa Besari Celengan Rindu',
+      'Tulus Monokrom',
+      'Fourtwnty Zona Nyaman',
+      'Nadin Amizah Sorai',
+      'John Mayer Slow Dancing in a Burning Room',
+      'Ed Sheeran Photograph',
+      'John Mayer Gravity',
+    ],
+    US: [
+      'John Mayer Slow Dancing in a Burning Room',
+      'Ed Sheeran Photograph',
+      'John Mayer Gravity',
+      "Jason Mraz I Won't Give Up",
+      'Norah Jones Come Away With Me',
+      'Vance Joy Riptide',
+      'James Bay Let It Go',
+      'Tracy Chapman Fast Car',
+      'Jack Johnson Better Together',
+      'Hozier Cherry Wine',
+    ],
+  },
 };
 
 const GENRE_QUERIES = {
   g1: ["Guns N' Roses Welcome to the Jungle", 'Metallica Enter Sandman', 'Linkin Park In The End', 'Avenged Sevenfold Nightmare', 'Queen We Will Rock You', 'Nirvana Come As You Are', 'Foo Fighters Everlong', 'Green Day Boulevard of Broken Dreams'],
-  g2: ['Tulus Monokrom', 'Mahalini Melawan Restu', 'Raisa Kali Kedua', 'Tiara Andini Usai', 'Lyodra Sang Dewi', 'Bernadya Untungnya Hidup Harus Tetap Berjalan', 'Sal Priadi Dari Planet Lain', 'Rizky Febian Hingga Tua Bersama'],
-  g3: ['Hindia Rumah ke Rumah', 'Feast Peradaban', 'Tame Impala The Less I Know The Better', 'Reality Club Anything You Want', 'Radiohead Creep', 'Arctic Monkeys 505', 'The Strokes Last Nite', 'Efek Rumah Kaca Desember'],
+  g2: {
+    ID: ['Tulus Monokrom', 'Mahalini Melawan Restu', 'Raisa Kali Kedua', 'Tiara Andini Usai', 'Lyodra Sang Dewi', 'Bernadya Untungnya Hidup Harus Tetap Berjalan', 'Sal Priadi Dari Planet Lain', 'Rizky Febian Hingga Tua Bersama'],
+    US: ['Sabrina Carpenter Espresso', 'Billie Eilish Birds of a Feather', 'Taylor Swift Cruel Summer', 'Dua Lipa Levitating', 'The Weeknd Blinding Lights', 'Bruno Mars Die With A Smile', 'Olivia Rodrigo Vampire', 'Chappell Roan Good Luck Babe'],
+  },
+  g3: {
+    ID: ['Hindia Rumah ke Rumah', 'Feast Peradaban', 'Tame Impala The Less I Know The Better', 'Reality Club Anything You Want', 'Radiohead Creep', 'Arctic Monkeys 505', 'The Strokes Last Nite', 'Efek Rumah Kaca Desember'],
+    US: ['Tame Impala The Less I Know The Better', 'Radiohead Creep', 'Arctic Monkeys 505', 'The Strokes Last Nite', 'Mac DeMarco Chamber of Reflection', 'Vampire Weekend A-Punk', 'Phoebe Bridgers Kyoto', 'Cigarettes After Sex Apocalypse'],
+  },
   g4: ['Oasis Wonderwall', 'Blur Song 2', 'The Verve Bitter Sweet Symphony', 'Coldplay Yellow', 'Keane Somewhere Only We Know', 'Oasis Dont Look Back In Anger', 'Pulp Common People', 'Suede Beautiful Ones'],
-  g5: ['Dewa 19 Pupus', 'Sheila On 7 Sephia', 'Padi Begitu Indah', 'Nirvana Come As You Are', 'Red Hot Chili Peppers Californication', 'Dewa 19 Kangen', 'Sheila On 7 Sebuah Kisah Klasik', 'Radiohead High and Dry'],
-  g6: ['Payung Teduh Untuk Perempuan Yang Sedang Dalam Pelukan', 'Fourtwnty Zona Nyaman', 'Jason Mraz I Wont Give Up', 'John Mayer Gravity', 'Norah Jones Come Away With Me', 'Pamungkas Monolog', 'Tulus Pamit', 'Ed Sheeran Thinking Out Loud'],
+  g5: {
+    ID: ['Dewa 19 Pupus', 'Sheila On 7 Sephia', 'Padi Begitu Indah', 'Nirvana Come As You Are', 'Red Hot Chili Peppers Californication', 'Dewa 19 Kangen', 'Sheila On 7 Sebuah Kisah Klasik', 'Radiohead High and Dry'],
+    US: ['Nirvana Come As You Are', 'Red Hot Chili Peppers Californication', 'Radiohead High and Dry', 'Pearl Jam Alive', 'The Goo Goo Dolls Iris', 'Green Day Good Riddance', 'Coldplay Clocks', 'The Verve Bitter Sweet Symphony'],
+  },
+  g6: {
+    ID: ['Payung Teduh Untuk Perempuan Yang Sedang Dalam Pelukan', 'Fourtwnty Zona Nyaman', 'Jason Mraz I Wont Give Up', 'John Mayer Gravity', 'Norah Jones Come Away With Me', 'Pamungkas Monolog', 'Tulus Pamit', 'Ed Sheeran Thinking Out Loud'],
+    US: ['Jason Mraz I Wont Give Up', 'John Mayer Gravity', 'Norah Jones Come Away With Me', 'Ed Sheeran Thinking Out Loud', 'Tracy Chapman Fast Car', 'Vance Joy Riptide', 'James Bay Let It Go', 'Jack Johnson Better Together'],
+  },
   g7: ["Queen Don't Stop Me Now", 'Coldplay Viva La Vida', 'Imagine Dragons Believer', 'Bon Jovi Livin On A Prayer', 'U2 With Or Without You', 'The Killers Mr Brightside', 'Queen We Are The Champions', 'Coldplay Fix You'],
-  g8: ['Adele Someone Like You', 'Glenn Fredly Januari', 'Chrisye Seperti Yang Kau Minta', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Mahalini Sial', 'Judika Aku Yang Tersakiti', 'Bruno Mars When I Was Your Man'],
+  g8: {
+    ID: ['Adele Someone Like You', 'Glenn Fredly Januari', 'Chrisye Seperti Yang Kau Minta', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Mahalini Sial', 'Judika Aku Yang Tersakiti', 'Bruno Mars When I Was Your Man'],
+    US: ['Adele Someone Like You', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Bruno Mars When I Was Your Man', 'Billie Eilish What Was I Made For', 'Olivia Rodrigo Drivers License', 'Ed Sheeran All of the Stars', 'Coldplay The Scientist'],
+  },
 };
+
+function _resolveRegionalQueries(entry, region = 'ID', fallback = []) {
+  if (Array.isArray(entry)) return entry;
+  if (entry && typeof entry === 'object') {
+    const key = region === 'US' ? 'US' : 'ID';
+    return entry[key] || entry.US || entry.ID || fallback;
+  }
+  return fallback;
+}
 
 const CATEGORY_RSS_GENRES = {
   'Indo Hits': 14,
@@ -1777,7 +1829,7 @@ const GENRE_RSS_IDS = {
  */
 export async function fetchCategoryFeed(category, region = 'ID') {
   if (!category || category === 'All') return [];
-  const cacheKey = `cat:${category}:${region}`;
+  const cacheKey = `cat_v2:${category}:${region}`;
   const cached = _readSessionCategoryCache(cacheKey);
   if (cached) return cached;
 
@@ -1786,7 +1838,7 @@ export async function fetchCategoryFeed(category, region = 'ID') {
     const charts = await fetchTopCharts(region, 20);
     tracks = charts.length > 0 ? charts : await fetchTrendingTracks(region);
   } else {
-    const queries = CATEGORY_QUERIES[category] || [category];
+    const queries = _resolveRegionalQueries(CATEGORY_QUERIES[category], region, [category]);
     tracks = await _collectUniqueTracks(
       queries,
       region,
@@ -1804,11 +1856,15 @@ export async function fetchCategoryFeed(category, region = 'ID') {
  * Fetch distinct real tracks for SearchView Browse-All genre cards
  */
 export async function fetchGenrePlaylistTracks(genreId, genreTitle, region = 'ID') {
-  const cacheKey = `genre:${genreId || genreTitle}:${region}`;
+  const cacheKey = `genre_v2:${genreId || genreTitle}:${region}`;
   const cached = _readSessionCategoryCache(cacheKey);
   if (cached) return cached;
 
-  const queries = GENRE_QUERIES[genreId] || [genreTitle || 'Popular Hits'];
+  const queries = _resolveRegionalQueries(
+    GENRE_QUERIES[genreId],
+    region,
+    [genreTitle || 'Popular Hits']
+  );
   const tracks = await _collectUniqueTracks(
     queries,
     region,

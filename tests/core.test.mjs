@@ -313,3 +313,57 @@ test('musicApi fetchTrendingTracks returns regional live chart tracks without ha
     globalThis.fetch = originalFetch;
   }
 });
+
+test('musicApi fetchCategoryFeed Acoustic separates Global US catalog from ID Indonesian tracks', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedTerms = { US: [], ID: [] };
+
+  globalThis.fetch = async (url) => {
+    const strUrl = String(url);
+    const termMatch = strUrl.match(/[?&]term=([^&]+)/);
+    const term = decodeURIComponent(termMatch ? termMatch[1] : '').replace(/\+/g, ' ');
+    const ccMatch = strUrl.match(/[?&]country=(US|ID)/i);
+    const cc = ccMatch ? ccMatch[1].toUpperCase() : 'ID';
+    if (requestedTerms[cc]) requestedTerms[cc].push(term);
+
+    return {
+      ok: true,
+      json: async () => ({
+        results: [
+          {
+            trackId: `${cc}-${term.slice(0, 12)}`,
+            trackName: term,
+            artistName: term.split(' ').slice(0, 2).join(' '),
+            collectionName: `${term} Album`,
+            primaryGenreName: 'Acoustic',
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg',
+            previewUrl: `https://audio.example.com/${encodeURIComponent(term)}.m4a`,
+            trackTimeMillis: 210000,
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const globalAcoustic = await fetchCategoryFeed('Acoustic', 'US');
+    const indoAcoustic = await fetchCategoryFeed('Acoustic', 'ID');
+    assert.ok(globalAcoustic.length >= 6);
+    assert.ok(indoAcoustic.length >= 6);
+
+    const indoKeywords = ['payung teduh', 'pamungkas', 'banda neira', 'fiersa', 'tulus', 'fourtwnty', 'nadin'];
+    for (const term of requestedTerms.US) {
+      assert.equal(
+        indoKeywords.some((k) => term.toLowerCase().includes(k)),
+        false,
+        `US Acoustic query must not contain Indonesian artist: ${term}`
+      );
+    }
+    assert.ok(
+      requestedTerms.ID.some((t) => t.toLowerCase().includes('payung teduh')),
+      'ID Acoustic should include Indonesian acoustic catalog'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
