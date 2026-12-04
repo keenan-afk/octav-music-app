@@ -71,25 +71,200 @@
   --sheen-opacity: 1;
 }
 
-/* Specular Rim Light Classes */
+/* Specular Rim Light Classes (Kyant0 / Auvalys Backdrop Shader-Inspired) */
+.lg-rim {
+  position: relative;
+}
+
+.lg-rim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.22) 18%,
+      rgba(255, 255, 255, 0.04) 48%,
+      rgba(56, 189, 248, 0.16) 72%,
+      rgba(192, 132, 252, 0.14) 84%,
+      rgba(255, 255, 255, 0.36) 100%
+    );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.lg-glass-pill {
+  position: relative;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.04) 55%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  backdrop-filter: blur(22px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(22px) saturate(195%) brightness(1.06);
+  box-shadow:
+    inset 0 1px 0.8px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.32),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lg-glass-pill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(56, 189, 248, 0.15) 82%,
+    rgba(255, 255, 255, 0.3) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.lg-glass-pill:hover {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.07) 55%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+}
+
+.lg-glass-lens {
+  position: relative;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.07) 48%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  backdrop-filter: blur(20px) saturate(210%) brightness(1.12);
+  -webkit-backdrop-filter: blur(20px) saturate(210%) brightness(1.12);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 1px rgba(0, 0, 0, 0.25),
+    inset 0 0 14px rgba(255, 255, 255, 0.08),
+    0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.lg-glass-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(56, 189, 248, 0.24) 76%,
+    rgba(192, 132, 252, 0.18) 88%,
+    rgba(255, 255, 255, 0.45) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.lg-glass-btn {
+  position: relative;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 60%,
+    rgba(255, 255, 255, 0.09) 100%
+  );
+  backdrop-filter: blur(18px) saturate(190%) brightness(1.08);
+  -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.08);
+  box-shadow:
+    inset 0 1px 0.8px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0.8px rgba(0, 0, 0, 0.35),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lg-glass-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0.32) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.lg-glass-btn-emerald {
+  position: relative;
+  background: linear-gradient(
+    155deg,
+    #34f57a 0%,
+    #1ed760 48%,
+    #14a849 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 1px rgba(0, 0, 0, 0.28),
+    0 8px 24px rgba(30, 215, 96, 0.42);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lg-glass-btn-emerald:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.8),
+    inset 0 -1.5px 1px rgba(0, 0, 0, 0.28),
+    0 10px 28px rgba(30, 215, 96, 0.52);
+}
+
 .specular-rim-mobile {
   box-shadow: 
-    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.08),
-    0 16px 40px rgba(0, 0, 0, 0.7);
+    inset 0 1px 0.8px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0.8px 0 rgba(255, 255, 255, 0.08),
+    0 16px 40px rgba(0, 0, 0, 0.75);
 }
 
 .specular-rim-button {
   box-shadow: 
-    inset 0 1px 0.8px 0 rgba(255, 255, 255, 0.55),
+    inset 0 1px 0.8px 0 rgba(255, 255, 255, 0.6),
     inset 0 -1px 0.8px 0 rgba(0, 0, 0, 0.25),
     0 10px 25px rgba(30, 215, 96, 0.4);
 }
 
 .specular-rim-pill {
   box-shadow: 
-    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.35),
-    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.05),
+    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.06),
     0 8px 20px rgba(0, 0, 0, 0.45);
 }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Sparkles } from 'lucide-react';
 import { LiquidSurface } from './LiquidGlassFilter';
+import { LiquidSlider, LiquidToggle } from './LiquidControls';
 import { audioEqualizer } from '../services/audioEqualizer';
 
 /**
@@ -174,7 +175,7 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
 
           <button
             onClick={onClose}
-            className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/80 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+            className="w-8 h-8 rounded-full lg-glass-btn text-white/85 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -182,30 +183,18 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
         </div>
 
         {/* Spatial Audio Toggle & Mode Selector */}
-        <div className="mb-4 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
+        <div className="mb-4 p-3 rounded-2xl lg-rim bg-white/[0.04]">
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold text-white">Spatial Audio</span>
             </div>
 
-            {/* Tactile visionOS Glass Switch */}
-            <button
-              onClick={handleSpatialToggle}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                isSpatialEnabled ? 'bg-[#1ed760]' : 'bg-white/20'
-              }`}
-              style={{
-                boxShadow: isSpatialEnabled
-                  ? '0 0 12px rgba(30, 215, 96, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.4)'
-                  : 'inset 0 1px 1px rgba(0, 0, 0, 0.3)',
-              }}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white transition-transform duration-200 shadow-md ${
-                  isSpatialEnabled ? 'translate-x-5' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
+            {/* Tactile Auvalys-style Liquid Glass Capsule Switch */}
+            <LiquidToggle
+              checked={isSpatialEnabled}
+              onChange={handleSpatialToggle}
+              ariaLabel="Toggle Spatial Audio"
+            />
           </div>
 
           {/* Spatial Mode Pills */}
@@ -221,10 +210,10 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
                   key={m.id}
                   disabled={!isSpatialEnabled}
                   onClick={() => handleModeChange(m.id)}
-                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`py-1.5 px-2 rounded-full text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
                     isSelected
-                      ? 'bg-white text-black shadow-md'
-                      : 'bg-white/[0.06] text-white/60 hover:text-white disabled:opacity-40'
+                      ? 'lg-glass-lens text-white'
+                      : 'lg-glass-pill text-white/65 hover:text-white disabled:opacity-40'
                   }`}
                 >
                   {m.label}
@@ -267,15 +256,16 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
                   </span>
                 </div>
 
-                {/* Slider Input */}
-                <input
-                  type="range"
-                  min="-12"
-                  max="12"
-                  step="0.5"
+                {/* Refractive Liquid Glass Horizontal Slider */}
+                <LiquidSlider
+                  min={-12}
+                  max={12}
+                  step={0.5}
+                  bipolar
                   value={bands[band.id]}
-                  onChange={(e) => handleBandChange(band.id, e.target.value)}
-                  className="flex-1 h-1.5 bg-white/15 rounded-lg appearance-none cursor-pointer accent-[#1ed760]"
+                  onChange={(next) => handleBandChange(band.id, next)}
+                  ariaLabel={`${band.label} (${band.desc})`}
+                  className="flex-1"
                 />
 
                 <span className="w-10 text-right text-[11px] font-mono font-bold text-white/80">
@@ -294,10 +284,10 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
               <button
                 key={p.id}
                 onClick={() => handlePresetSelect(p.id)}
-                className={`flex-shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold transition-all cursor-pointer ${
+                className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold transition-all cursor-pointer active:scale-95 ${
                   isSelected
-                    ? 'bg-[#1ed760] text-black shadow-sm'
-                    : 'bg-white/[0.08] text-white/70 hover:bg-white/[0.14]'
+                    ? 'lg-glass-btn-emerald text-black'
+                    : 'lg-glass-pill text-white/75 hover:text-white'
                 }`}
               >
                 {p.label}

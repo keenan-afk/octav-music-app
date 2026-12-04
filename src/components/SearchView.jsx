@@ -126,18 +126,13 @@ export function SearchView({
         {/* Liquid Glass Region Switcher Pill */}
         <button
           onClick={onToggleRegion}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/[0.14] active:scale-95 transition-all cursor-pointer group shadow-sm"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 100%)',
-            backdropFilter: 'blur(16px)',
-          }}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full lg-glass-pill active:scale-95 transition-all cursor-pointer group"
           title={`Switch catalog region (Current: ${region === 'ID' ? 'Indonesia' : 'Global'})`}
         >
           <span className="text-xs font-black tracking-wide">
             {region === 'ID' ? '🇮🇩 ID' : '🌐 Global'}
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#1ed760] group-hover:scale-125 transition-transform" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#1ed760] shadow-[0_0_8px_#1ed760] group-hover:scale-125 transition-transform" />
         </button>
       </div>
 

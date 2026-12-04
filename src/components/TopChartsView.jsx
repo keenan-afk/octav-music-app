@@ -81,31 +81,39 @@ export function TopChartsView({
           <button
             onClick={handlePlayChart}
             disabled={tracks.length === 0}
-            className="py-1.5 px-4 rounded-full bg-[#1ed760] hover:bg-[#1bc456] text-black text-xs font-extrabold flex items-center gap-1.5 shadow-[0_4px_16px_rgba(30,215,96,0.35)] active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+            className="py-1.5 px-4 rounded-full lg-glass-btn-emerald text-black text-xs font-extrabold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Play Chart</span>
           </button>
         </div>
 
-        {/* Liquid Glass Segmented Switcher */}
-        <div className="grid grid-cols-2 p-1 rounded-2xl bg-white/[0.06] border border-white/[0.08]">
+        {/* Liquid Glass Segmented Switcher (Sliding Lens Pill) */}
+        <div
+          className="relative grid grid-cols-2 p-1 rounded-full lg-rim overflow-hidden"
+          style={{
+            background: 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.05) 100%)',
+            backdropFilter: 'blur(20px) saturate(190%)',
+          }}
+        >
+          <div
+            className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full lg-glass-lens pointer-events-none transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{
+              transform: chartMode === 'global' ? 'translateX(100%)' : 'translateX(0%)',
+            }}
+          />
           <button
             onClick={() => setChartMode('local')}
-            className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              chartMode === 'local'
-                ? 'bg-white/15 text-white shadow-sm'
-                : 'text-white/50 hover:text-white'
+            className={`relative z-10 py-1.5 px-3 rounded-full text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+              chartMode === 'local' ? 'text-white' : 'text-white/55 hover:text-white'
             }`}
           >
             <span>🇮🇩 Indonesia Top 50</span>
           </button>
           <button
             onClick={() => setChartMode('global')}
-            className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              chartMode === 'global'
-                ? 'bg-white/15 text-white shadow-sm'
-                : 'text-white/50 hover:text-white'
+            className={`relative z-10 py-1.5 px-3 rounded-full text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+              chartMode === 'global' ? 'text-white' : 'text-white/55 hover:text-white'
             }`}
           >
             <span>🌍 Global Top 50</span>

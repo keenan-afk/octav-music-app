@@ -233,10 +233,10 @@ export function NowPlayingSheet({
       <div className="relative z-10 pt-1 pb-2 px-5 flex items-center justify-between">
         <button
           onClick={onClose}
-          className="w-10 h-10 rounded-full flex items-center justify-center text-white/80 hover:text-white active:scale-90 transition-transform cursor-pointer"
+          className="w-9 h-9 rounded-full lg-glass-btn flex items-center justify-center text-white/85 hover:text-white active:scale-90 transition-all cursor-pointer"
           title="Minimize"
         >
-          <ChevronDown className="w-7 h-7" />
+          <ChevronDown className="w-5 h-5" />
         </button>
 
         <div className="flex flex-col items-center text-center">
@@ -250,10 +250,10 @@ export function NowPlayingSheet({
 
         <button
           onClick={() => onOpenActionSheet?.(currentTrack)}
-          className="w-10 h-10 rounded-full flex items-center justify-center text-white/80 hover:text-white active:scale-90 transition-transform cursor-pointer"
+          className="w-9 h-9 rounded-full lg-glass-btn flex items-center justify-center text-white/85 hover:text-white active:scale-90 transition-all cursor-pointer"
           title="More options"
         >
-          <MoreVertical className="w-5 h-5" />
+          <MoreVertical className="w-4 h-4" />
         </button>
       </div>
 
@@ -317,7 +317,7 @@ export function NowPlayingSheet({
           </button>
         </div>
 
-        {/* Interactive Liquid Scrub Bar */}
+        {/* Interactive Liquid Scrub Bar (Auvalys / Kyant0 Backdrop Capsule Slider) */}
         <div className="w-full max-w-[340px] mb-4">
           <div
             ref={progressBarRef}
@@ -325,13 +325,28 @@ export function NowPlayingSheet({
             onTouchStart={handleScrubStart}
             onMouseMove={isScrubbing ? handleScrubMove : undefined}
             onTouchMove={isScrubbing ? handleScrubMove : undefined}
-            className="group relative h-7 flex items-center cursor-pointer"
+            className="group relative h-8 flex items-center cursor-pointer touch-none"
           >
-            {/* Track Background */}
-            <div className="w-full h-1 bg-white/20 rounded-full overflow-hidden transition-all duration-150 group-hover:h-1.5">
+            {/* Recessed Glass Track Groove */}
+            <div
+              className="w-full h-1.5 rounded-full overflow-hidden transition-all duration-200 group-hover:h-2"
+              style={{
+                background: 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.12) 100%)',
+                boxShadow:
+                  'inset 0 1px 2px rgba(0, 0, 0, 0.65), inset 0 -0.5px 0 rgba(255, 255, 255, 0.2)',
+              }}
+            >
               <div
-                className="h-full bg-white group-hover:bg-[#1ed760] transition-colors rounded-full"
-                style={{ width: `${currentRatio * 100}%` }}
+                className="h-full rounded-full transition-colors duration-150"
+                style={{
+                  width: `${currentRatio * 100}%`,
+                  background: isScrubbing
+                    ? 'linear-gradient(90deg, #16a34a 0%, #1ed760 65%, #4ade80 100%)'
+                    : 'linear-gradient(90deg, rgba(255,255,255,0.85) 0%, #ffffff 100%)',
+                  boxShadow: isScrubbing
+                    ? 'inset 0 1px 0.5px rgba(255,255,255,0.6), 0 0 12px rgba(30,215,96,0.55)'
+                    : 'inset 0 1px 0.5px rgba(255,255,255,0.9), 0 0 8px rgba(255,255,255,0.35)',
+                }}
               />
             </div>
 
@@ -355,12 +370,24 @@ export function NowPlayingSheet({
               </div>
             )}
 
-            {/* Glowing Liquid Thumb */}
+            {/* Refractive Liquid Glass Capsule Thumb */}
             <div
-              className="absolute w-3.5 h-3.5 bg-white rounded-full shadow-[0_0_10px_rgba(255,255,255,0.8)] pointer-events-none transition-transform duration-100"
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none transition-[width,height,background,box-shadow] duration-200 ease-out"
               style={{
-                left: `calc(${currentRatio * 100}% - 7px)`,
-                transform: isScrubbing ? 'scale(1.3)' : 'scale(1)',
+                left: `${currentRatio * 100}%`,
+                width: isScrubbing ? '30px' : '20px',
+                height: isScrubbing ? '18px' : '12px',
+                background: isScrubbing
+                  ? 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.12) 55%, rgba(255,255,255,0.24) 100%)'
+                  : 'linear-gradient(155deg, rgba(255,255,255,0.98) 0%, rgba(235,240,245,0.88) 100%)',
+                backdropFilter: isScrubbing ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
+                WebkitBackdropFilter: isScrubbing ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
+                border: isScrubbing
+                  ? '1px solid rgba(255, 255, 255, 0.85)'
+                  : '1px solid rgba(255, 255, 255, 0.95)',
+                boxShadow: isScrubbing
+                  ? 'inset 0 1.5px 1px rgba(255,255,255,0.9), inset 0 -1px 1px rgba(56,189,248,0.3), 0 0 18px rgba(30,215,96,0.5), 0 6px 14px rgba(0,0,0,0.6)'
+                  : 'inset 0 1px 0.8px rgba(255,255,255,1), 0 2px 10px rgba(0,0,0,0.65)',
               }}
             />
           </div>
@@ -380,8 +407,8 @@ export function NowPlayingSheet({
               setIsShuffle((prev) => !prev);
               onShowToast?.(!isShuffle ? 'Shuffle enabled' : 'Shuffle disabled');
             }}
-            className={`p-2 transition-colors relative active:scale-90 cursor-pointer ${
-              isShuffle ? 'text-[#1ed760]' : 'text-white/60 hover:text-white'
+            className={`w-10 h-10 rounded-full flex items-center justify-center relative active:scale-90 transition-all cursor-pointer ${
+              isShuffle ? 'lg-glass-pill text-[#1ed760]' : 'text-white/60 hover:text-white'
             }`}
             title="Shuffle"
           >
@@ -394,19 +421,21 @@ export function NowPlayingSheet({
           {/* Previous Track */}
           <button
             onClick={onPrevTrack}
-            className="p-2 text-white/90 hover:text-white active:scale-90 transition-all cursor-pointer"
+            className="w-11 h-11 rounded-full lg-glass-btn flex items-center justify-center text-white/95 hover:text-white active:scale-90 transition-all cursor-pointer"
             title="Previous"
           >
-            <SkipBack className="w-7 h-7 fill-current" />
+            <SkipBack className="w-5 h-5 fill-current" />
           </button>
 
-          {/* Oversized Tactile Play/Pause Button */}
+          {/* Oversized Tactile Liquid Glass Play/Pause Button */}
           <button
             onClick={onTogglePlayPause}
-            className="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center active:scale-90 hover:scale-105 transition-all shadow-[0_6px_25px_rgba(255,255,255,0.35)] cursor-pointer"
+            className="relative w-16 h-16 rounded-full text-black flex items-center justify-center active:scale-90 hover:scale-105 transition-all cursor-pointer"
             style={{
+              background:
+                'linear-gradient(155deg, rgba(255, 255, 255, 1) 0%, rgba(235, 240, 246, 0.9) 100%)',
               boxShadow:
-                'inset 0 1px 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.2), 0 10px 30px rgba(0, 0, 0, 0.6)',
+                'inset 0 2px 1.5px 0 rgba(255, 255, 255, 1), inset 0 -2px 2px 0 rgba(0, 0, 0, 0.18), 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 24px rgba(255, 255, 255, 0.25)',
             }}
             title={isPlaying ? 'Pause' : 'Play'}
           >
@@ -420,10 +449,10 @@ export function NowPlayingSheet({
           {/* Next Track */}
           <button
             onClick={onNextTrack}
-            className="p-2 text-white/90 hover:text-white active:scale-90 transition-all cursor-pointer"
+            className="w-11 h-11 rounded-full lg-glass-btn flex items-center justify-center text-white/95 hover:text-white active:scale-90 transition-all cursor-pointer"
             title="Next"
           >
-            <SkipForward className="w-7 h-7 fill-current" />
+            <SkipForward className="w-5 h-5 fill-current" />
           </button>
 
           {/* Repeat Toggle */}
@@ -440,8 +469,8 @@ export function NowPlayingSheet({
                 onShowToast?.('Repeat disabled');
               }
             }}
-            className={`p-2 transition-colors relative active:scale-90 cursor-pointer ${
-              repeatMode !== 'off' ? 'text-[#1ed760]' : 'text-white/60 hover:text-white'
+            className={`w-10 h-10 rounded-full flex items-center justify-center relative active:scale-90 transition-all cursor-pointer ${
+              repeatMode !== 'off' ? 'lg-glass-pill text-[#1ed760]' : 'text-white/60 hover:text-white'
             }`}
             title="Repeat"
           >
@@ -459,18 +488,18 @@ export function NowPlayingSheet({
         {/* Secondary Bar: Equalizer, Jam Studio & Share */}
         <div className="w-full max-w-[340px] flex items-center justify-between pb-6 text-white/60 border-b border-white/[0.06]">
           <div className="flex items-center gap-2">
-            <div
+            <button
               onClick={onOpenEQ || onOpenSpatialAudio}
-              className="flex items-center gap-1.5 text-xs font-semibold text-[#1ed760] hover:text-emerald-300 transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full lg-glass-pill text-[#1ed760] hover:text-emerald-300 active:scale-95 transition-all cursor-pointer"
               title="Equalizer"
             >
               <Sliders className="w-3.5 h-3.5" />
               <span>Equalizer</span>
-            </div>
+            </button>
 
             <button
               onClick={onOpenStudio}
-              className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#1ed760]/15 text-[#1ed760] border border-[#1ed760]/30 hover:bg-[#1ed760]/25 active:scale-95 transition-all"
+              className="flex items-center gap-1 text-[11px] font-bold px-3 py-1.5 rounded-full lg-glass-pill text-[#1ed760] active:scale-95 transition-all cursor-pointer"
               title="Open Musician Jam Practice Studio"
             >
               <Zap className="w-3 h-3 fill-current" />
@@ -478,27 +507,27 @@ export function NowPlayingSheet({
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               onClick={onOpenEQ || onOpenSpatialAudio}
-              className="p-1 text-white/60 hover:text-white active:scale-90 transition-transform cursor-pointer"
+              className="w-8 h-8 rounded-full lg-glass-btn flex items-center justify-center text-white/75 hover:text-white active:scale-90 transition-all cursor-pointer"
               title="Equalizer"
             >
-              <Sliders className="w-4 h-4" />
+              <Sliders className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={onOpenQueue}
-              className="p-1 text-white/60 hover:text-white active:scale-90 transition-transform cursor-pointer"
+              className="w-8 h-8 rounded-full lg-glass-btn flex items-center justify-center text-white/75 hover:text-white active:scale-90 transition-all cursor-pointer"
               title="Up Next Queue"
             >
-              <ListMusic className="w-4 h-4" />
+              <ListMusic className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={handleShareClick}
-              className="p-1 text-white/60 hover:text-white active:scale-90 transition-transform cursor-pointer"
+              className="w-8 h-8 rounded-full lg-glass-btn flex items-center justify-center text-white/75 hover:text-white active:scale-90 transition-all cursor-pointer"
               title="Share"
             >
-              <Share2 className="w-4 h-4" />
+              <Share2 className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

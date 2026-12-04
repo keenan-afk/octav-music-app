@@ -377,19 +377,19 @@ export function PracticeStudioModal({
 
       {/* Floating Bottom Liquid Glass Sheet */}
       <div
-        className="relative w-full max-w-[430px] max-h-[88vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 border-t border-x border-white/15 shadow-[0_-20px_50px_rgba(0,0,0,0.85)] flex flex-col gap-4"
+        className="relative w-full max-w-[430px] max-h-[88vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 lg-rim shadow-[0_-20px_50px_rgba(0,0,0,0.85)] flex flex-col gap-4"
         style={{
-          background: 'linear-gradient(180deg, rgba(22, 22, 30, 0.96) 0%, rgba(10, 10, 14, 0.98) 100%)',
-          backdropFilter: 'blur(30px) saturate(190%)',
+          background: 'linear-gradient(160deg, rgba(26, 28, 36, 0.92) 0%, rgba(10, 11, 16, 0.96) 100%)',
+          backdropFilter: 'blur(34px) saturate(205%) brightness(1.06)',
         }}
       >
         {/* Grab Handle */}
-        <div className="w-10 h-1 bg-white/20 rounded-full mx-auto -mt-2 mb-1" />
+        <div className="w-10 h-1 bg-white/25 rounded-full mx-auto -mt-2 mb-1" />
 
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[#1ed760]/15 border border-[#1ed760]/30 flex items-center justify-center text-[#1ed760]">
+            <div className="w-9 h-9 rounded-2xl lg-glass-pill flex items-center justify-center text-[#1ed760]">
               <Zap className="w-5 h-5 fill-current" />
             </div>
             <div>
@@ -404,9 +404,9 @@ export function PracticeStudioModal({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-full lg-glass-btn active:scale-90 flex items-center justify-center transition-all cursor-pointer"
           >
-            <X className="w-4 h-4 text-white/80" />
+            <X className="w-4 h-4 text-white/85" />
           </button>
         </div>
 
@@ -579,10 +579,10 @@ export function PracticeStudioModal({
                 <button
                   key={speed}
                   onClick={() => onSetPlaybackSpeed(speed)}
-                  className={`py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  className={`py-2 rounded-full text-xs font-bold transition-all active:scale-95 cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-b from-[#1ed760] to-[#17b14d] text-black border-[#1ed760] shadow-[0_4px_12px_rgba(30,215,96,0.3)]'
-                      : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white'
+                      ? 'lg-glass-btn-emerald text-black'
+                      : 'lg-glass-pill text-white/75 hover:text-white'
                   }`}
                 >
                   {speed}x

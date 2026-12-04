@@ -92,21 +92,30 @@ export function LiquidSurface({
       onTouchEnd={handlePointerLeave}
       onClick={onClick}
       className={`relative overflow-hidden transition-all duration-300 ${rounded} ${
-        border ? 'border border-white/[0.09]' : ''
+        border ? 'lg-rim' : ''
       } ${className}`}
       style={{
         background:
-          'linear-gradient(145deg, rgba(22, 22, 28, 0.68) 0%, rgba(10, 10, 14, 0.52) 100%)',
+          'linear-gradient(145deg, rgba(28, 30, 38, 0.62) 0%, rgba(12, 13, 18, 0.52) 55%, rgba(20, 22, 30, 0.58) 100%)',
         backdropFilter:
-          'blur(28px) saturate(190%) brightness(1.05)',
+          'blur(30px) saturate(200%) brightness(1.07) contrast(1.03)',
         WebkitBackdropFilter:
-          'blur(28px) saturate(190%) brightness(1.05)',
+          'blur(30px) saturate(200%) brightness(1.07) contrast(1.03)',
         boxShadow:
-          'inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.7)',
+          'inset 0 1px 1px 0 rgba(255, 255, 255, 0.48), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(255, 255, 255, 0.03), 0 20px 48px rgba(0, 0, 0, 0.72)',
         ...style,
       }}
       {...props}
     >
+      {/* Top optical refraction dome reflection */}
+      <div
+        className="absolute inset-x-3 top-0 h-[1px] pointer-events-none z-10 opacity-70"
+        style={{
+          background:
+            'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.65) 35%, rgba(56,189,248,0.35) 65%, transparent 100%)',
+        }}
+      />
+
       {/* Specular Interactive Cursor/Touch Sheen Layer */}
       {interactiveSheen && (
         <div
@@ -114,7 +123,7 @@ export function LiquidSurface({
           style={{
             opacity: isInteracting ? 1 : 0,
             background:
-              'radial-gradient(320px circle at var(--mouse-x, -200px) var(--mouse-y, -200px), rgba(255, 255, 255, 0.12), transparent 65%)',
+              'radial-gradient(280px circle at var(--mouse-x, -200px) var(--mouse-y, -200px), rgba(255, 255, 255, 0.14), rgba(56, 189, 248, 0.04) 40%, transparent 68%)',
           }}
         />
       )}

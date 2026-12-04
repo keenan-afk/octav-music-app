@@ -41,24 +41,17 @@ export function FloatingTabDock({ activeTab, onSelectTab }) {
         contentClassName="relative w-full h-full"
         style={{
           background:
-            'linear-gradient(145deg, rgba(22, 22, 28, 0.72) 0%, rgba(10, 10, 14, 0.58) 100%)',
-          backdropFilter: 'blur(28px) saturate(190%) brightness(1.05)',
+            'linear-gradient(145deg, rgba(28, 30, 38, 0.72) 0%, rgba(12, 13, 18, 0.62) 100%)',
+          backdropFilter: 'blur(32px) saturate(210%) brightness(1.08)',
           boxShadow:
-            'inset 0 1px 0.8px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0.8px 0 rgba(255, 255, 255, 0.08), 0 20px 45px rgba(0, 0, 0, 0.85)',
+            'inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.52), inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08), 0 22px 48px rgba(0, 0, 0, 0.88)',
         }}
       >
-        {/* Sliding Fluid Liquid Pill Indicator */}
+        {/* Sliding Refractive Liquid Lens Pill Indicator */}
         <div className="absolute inset-y-1.5 left-1.5 w-[calc(25%-3px)] pointer-events-none z-0">
           <div
             ref={indicatorRef}
-            className="w-full h-full rounded-full"
-            style={{
-              background:
-                'linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 100%)',
-              boxShadow:
-                'inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 0, 0, 0.35)',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
-            }}
+            className="w-full h-full rounded-full lg-glass-lens"
           />
         </div>
 

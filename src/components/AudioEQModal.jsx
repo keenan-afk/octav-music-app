@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { X, Sliders, RotateCcw, Check } from 'lucide-react';
 import { audioEqualizer, EQ_PRESETS, EQ_BANDS_INFO } from '../services/audioEqualizer';
+import { LiquidVerticalSlider } from './LiquidControls';
 import gsap from 'gsap';
 
 /**
@@ -127,19 +128,19 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
       {/* Floating Bottom Modal Sheet */}
       <div
         ref={modalRef}
-        className="relative w-full max-w-[430px] max-h-[90vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 border-t border-x border-white/15 shadow-[0_-20px_50px_rgba(0,0,0,0.9)] flex flex-col gap-4"
+        className="relative w-full max-w-[430px] max-h-[90vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 lg-rim shadow-[0_-20px_50px_rgba(0,0,0,0.9)] flex flex-col gap-4"
         style={{
-          background: 'linear-gradient(180deg, rgba(20, 20, 26, 0.98) 0%, rgba(8, 8, 12, 0.98) 100%)',
-          backdropFilter: 'blur(35px) saturate(200%)',
+          background: 'linear-gradient(160deg, rgba(26, 28, 36, 0.92) 0%, rgba(10, 11, 16, 0.96) 100%)',
+          backdropFilter: 'blur(35px) saturate(210%) brightness(1.06)',
         }}
       >
         {/* Grab Handle */}
-        <div className="w-10 h-1 bg-white/20 rounded-full mx-auto -mt-2 mb-1" />
+        <div className="w-10 h-1 bg-white/25 rounded-full mx-auto -mt-2 mb-1" />
 
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[#1ed760]/15 border border-[#1ed760]/30 flex items-center justify-center text-[#1ed760] shadow-sm">
+            <div className="w-9 h-9 rounded-2xl lg-glass-pill flex items-center justify-center text-[#1ed760] shadow-sm">
               <Sliders className="w-5 h-5" />
             </div>
             <div>
@@ -151,9 +152,9 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-full lg-glass-btn active:scale-90 flex items-center justify-center transition-all cursor-pointer"
           >
-            <X className="w-4 h-4 text-white/80" />
+            <X className="w-4 h-4 text-white/85" />
           </button>
         </div>
 
@@ -167,10 +168,10 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
               <button
                 key={p.id}
                 onClick={() => handleSelectPreset(p.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 ${
                   isActive
-                    ? 'bg-[#1ed760] text-black border-[#1ed760] shadow-[0_0_15px_rgba(30,215,96,0.35)]'
-                    : 'bg-white/[0.05] text-white/70 border-white/10 hover:bg-white/10 hover:text-white'
+                    ? 'lg-glass-btn-emerald text-black'
+                    : 'lg-glass-pill text-white/75 hover:text-white'
                 }`}
               >
                 {isActive && <Check className="w-3 h-3 stroke-[3]" />}
@@ -254,9 +255,9 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
           </div>
         </div>
 
-        {/* 5-Band Vertical Slider Array */}
-        <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col gap-4">
-          <div className="grid grid-cols-5 gap-2 items-end h-[160px] pt-3 pb-1">
+        {/* 5-Band Vertical Liquid Glass Slider Array */}
+        <div className="p-4 rounded-2xl lg-rim bg-white/[0.04] flex flex-col gap-4">
+          <div className="grid grid-cols-5 gap-2 items-end h-[168px] pt-2 pb-1">
             {EQ_BANDS_INFO.map((band) => {
               const val = bandValues[band.id] ?? 0;
               const formattedVal = val > 0 ? `+${val}` : `${val}`;
@@ -276,26 +277,15 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
                     {formattedVal}
                   </span>
 
-                  {/* Vertical Slider Wrapper */}
-                  <div className="relative w-7 h-[100px] flex items-center justify-center">
-                    {/* Center Zero Tick Indicator */}
-                    <div className="absolute w-3.5 h-[1.5px] bg-white/20 pointer-events-none z-0" />
-
-                    {/* Native Vertical Range Slider with Custom Styling */}
-                    <input
-                      type="range"
-                      min="-12"
-                      max="12"
-                      step="1"
-                      value={val}
-                      onChange={(e) => handleSliderChange(band.id, e.target.value)}
-                      className="w-[100px] h-2 bg-white/10 rounded-full appearance-none cursor-pointer outline-none -rotate-90 origin-center accent-[#1ed760] transition-colors"
-                      style={{
-                        WebkitAppearance: 'none',
-                      }}
-                      title={`${band.label}: ${formattedVal} dB`}
-                    />
-                  </div>
+                  {/* Vertical Refractive Liquid Glass Slider */}
+                  <LiquidVerticalSlider
+                    min={-12}
+                    max={12}
+                    step={1}
+                    value={val}
+                    onChange={(next) => handleSliderChange(band.id, next)}
+                    ariaLabel={`${band.label}: ${formattedVal} dB`}
+                  />
 
                   {/* Frequency Label */}
                   <div className="flex flex-col items-center">
@@ -324,7 +314,7 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
         <div className="flex items-center justify-between pt-1">
           <button
             onClick={handleResetFlat}
-            className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 text-xs font-semibold text-white/70 hover:text-white transition-all cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-2 rounded-full lg-glass-pill active:scale-95 text-xs font-semibold text-white/80 hover:text-white transition-all cursor-pointer flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset to Flat</span>
@@ -332,7 +322,7 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
 
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-[#1ed760] hover:bg-[#1bc456] active:scale-95 text-black text-xs font-extrabold transition-all cursor-pointer shadow-[0_4px_15px_rgba(30,215,96,0.35)]"
+            className="px-6 py-2 rounded-full lg-glass-btn-emerald active:scale-95 text-black text-xs font-extrabold transition-all cursor-pointer"
           >
             Done
           </button>

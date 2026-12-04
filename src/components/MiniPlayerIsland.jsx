@@ -62,10 +62,10 @@ export function MiniPlayerIsland({
         className="h-14 rounded-2xl cursor-pointer active:scale-[0.99] transition-transform duration-150"
         style={{
           background:
-            'linear-gradient(145deg, rgba(22, 22, 28, 0.82) 0%, rgba(10, 10, 14, 0.72) 100%)',
-          backdropFilter: 'blur(28px) saturate(190%) brightness(1.05)',
+            'linear-gradient(145deg, rgba(28, 30, 38, 0.8) 0%, rgba(12, 13, 18, 0.7) 100%)',
+          backdropFilter: 'blur(32px) saturate(205%) brightness(1.07)',
           boxShadow:
-            'inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.08), 0 18px 45px rgba(0, 0, 0, 0.85)',
+            'inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.4), 0 18px 46px rgba(0, 0, 0, 0.85)',
         }}
       >
         <div className="relative w-full h-full px-2.5 flex items-center justify-between">
@@ -101,14 +101,14 @@ export function MiniPlayerIsland({
           </div>
 
           {/* Right Controls Row (All stopPropagation to prevent accidental modal expansion) */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-1.5 flex-shrink-0">
             {/* Spatial Audio & Equalizer Button */}
             <button
               onClick={handleCastClick}
-              className="p-1.5 text-white/50 hover:text-white active:scale-90 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-full lg-glass-btn flex items-center justify-center text-white/70 hover:text-white active:scale-90 transition-all cursor-pointer"
               title="Spatial Audio & EQ"
             >
-              <Sliders className="w-4 h-4" />
+              <Sliders className="w-3.5 h-3.5" />
             </button>
 
             {/* Up Next Queue Button */}
@@ -117,30 +117,36 @@ export function MiniPlayerIsland({
                 e.stopPropagation();
                 onOpenQueue?.();
               }}
-              className="p-1.5 text-white/50 hover:text-white active:scale-90 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-full lg-glass-btn flex items-center justify-center text-white/70 hover:text-white active:scale-90 transition-all cursor-pointer"
               title="Open Up Next Queue"
             >
-              <ListMusic className="w-4 h-4" />
+              <ListMusic className="w-3.5 h-3.5" />
             </button>
 
             {/* Like Heart with GSAP Elastic Pop */}
             <button
               ref={heartRef}
               onClick={handleLikeClick}
-              className="p-1.5 text-white/70 hover:text-white active:scale-90 transition-transform cursor-pointer"
+              className="w-8 h-8 rounded-full lg-glass-btn flex items-center justify-center text-white/80 hover:text-white active:scale-90 transition-all cursor-pointer"
               title={isLiked ? 'Remove from your Library' : 'Save to your Library'}
             >
               <Heart
-                className={`w-4 h-4 transition-colors ${
-                  isLiked ? 'fill-[#1ed760] text-[#1ed760]' : 'text-white/80'
+                className={`w-3.5 h-3.5 transition-colors ${
+                  isLiked ? 'fill-[#1ed760] text-[#1ed760]' : 'text-white/85'
                 }`}
               />
             </button>
 
-            {/* Tactile Play / Pause Button */}
+            {/* Tactile Play / Pause Glass Orb Button */}
             <button
               onClick={handlePlayClick}
-              className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center active:scale-85 hover:scale-105 transition-all shadow-[0_2px_12px_rgba(255,255,255,0.3)] cursor-pointer"
+              className="w-9 h-9 rounded-full text-black flex items-center justify-center active:scale-85 hover:scale-105 transition-all cursor-pointer"
+              style={{
+                background:
+                  'linear-gradient(155deg, rgba(255, 255, 255, 1) 0%, rgba(232, 238, 245, 0.9) 100%)',
+                boxShadow:
+                  'inset 0 1.5px 1px rgba(255, 255, 255, 1), inset 0 -1px 1px rgba(0, 0, 0, 0.15), 0 4px 14px rgba(255, 255, 255, 0.25)',
+              }}
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (

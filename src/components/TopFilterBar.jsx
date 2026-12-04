@@ -72,34 +72,12 @@ export function TopFilterBar({
               <button
                 key={filter}
                 onClick={() => onSelectFilter(filter)}
-                className={`relative px-3.5 py-1.5 text-xs font-semibold rounded-full whitespace-nowrap flex-shrink-0 transition-all duration-300 active:scale-95 cursor-pointer ${
+                className={`relative px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap flex-shrink-0 transition-all duration-300 active:scale-95 cursor-pointer ${
                   isActive
-                    ? 'text-black font-bold shadow-[0_0_16px_rgba(30,215,96,0.35)]'
-                    : 'text-white/80 hover:text-white'
+                    ? 'lg-glass-btn-emerald text-black font-extrabold'
+                    : 'lg-glass-pill text-white/85 hover:text-white font-semibold'
                 }`}
               >
-                {isActive ? (
-                  // Active Spotify Emerald Pill with Optical Specular Highlight
-                  <div
-                    className="absolute inset-0 rounded-full bg-[#1ed760] transition-all"
-                    style={{
-                      boxShadow:
-                        'inset 0 1px 1px 0 rgba(255, 255, 255, 0.6), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.2), 0 4px 14px rgba(30, 215, 96, 0.4)',
-                    }}
-                  />
-                ) : (
-                  // Liquid Glass Capsule
-                  <div
-                    className="absolute inset-0 rounded-full border border-white/[0.09] transition-all"
-                    style={{
-                      background:
-                        'linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 100%)',
-                      backdropFilter: 'blur(16px)',
-                      boxShadow:
-                        'inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.05)',
-                    }}
-                  />
-                )}
                 <span className="relative z-10">{filter}</span>
               </button>
             );
@@ -112,13 +90,13 @@ export function TopFilterBar({
         {/* Region Switcher Pill */}
         <button
           onClick={onToggleRegion}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-white/[0.14] active:scale-95 transition-all cursor-pointer group shadow-sm bg-white/[0.06] hover:bg-white/[0.12]"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full lg-glass-pill active:scale-95 transition-all cursor-pointer group"
           title={`Switch catalog region (Current: ${region === 'ID' ? 'Indonesia' : 'Global'})`}
         >
           <span className="text-[11px] font-black text-white tracking-wide">
             {region === 'ID' ? '🇮🇩 ID' : '🌐 Global'}
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#1ed760] group-hover:scale-125 transition-transform" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#1ed760] shadow-[0_0_8px_#1ed760] group-hover:scale-125 transition-transform" />
         </button>
       </div>
     </div>
