@@ -511,22 +511,24 @@ export function SearchView({
               Browse all
             </h2>
             <div className="grid grid-cols-2 gap-3">
-              {MOCK_GENRES.map((genre) => (
+              {MOCK_GENRES.map((genre) => {
+                const displayTitle = genre.id === 'g2' && region === 'US' ? 'Pop & Chart Hits' : genre.title;
+                return (
                 <div
                   key={genre.id}
                   onClick={() => {
                     if (typeof onOpenPlaylist === 'function') {
                       onOpenPlaylist({
-                        id: `genre-${genre.id}`,
+                        id: `genre-${genre.id}-${region}`,
                         genreId: genre.id,
-                        title: genre.title,
+                        title: displayTitle,
                         curator: 'Octav Genres',
-                        description: `Curated ${genre.title} essentials`,
+                        description: `Curated ${displayTitle} essentials`,
                         type: 'Playlist',
                         tracks: [],
                       });
                     } else {
-                      setSearchTerm(genre.title);
+                      setSearchTerm(displayTitle);
                     }
                   }}
                   className="relative h-24 rounded-2xl overflow-hidden p-3.5 cursor-pointer active:scale-95 transition-transform duration-200 border border-white/[0.08]"
@@ -537,7 +539,7 @@ export function SearchView({
                   }}
                 >
                   <span className="text-sm font-black text-white leading-tight drop-shadow-sm">
-                    {genre.title}
+                    {displayTitle}
                   </span>
 
                   {/* Angled decorative vinyl groove badge */}
@@ -547,7 +549,8 @@ export function SearchView({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

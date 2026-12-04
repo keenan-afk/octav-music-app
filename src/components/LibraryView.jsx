@@ -96,6 +96,36 @@ export function LibraryView({
     return Array.from(map.values());
   }, [followedArtists, likedTracks, playlists]);
 
+  // Unique albums from liked tracks + recently played
+  const albumsList = useMemo(() => {
+    const map = new Map();
+    [...likedTracks, ...recentlyPlayed].forEach((t) => {
+      if (!t || (!t.album && !t.collectionId)) return;
+      const albumTitle = t.album || t.title;
+      const key = t.collectionId
+        ? `cid-${t.collectionId}`
+        : `${albumTitle.toLowerCase().trim()}::${(t.artist || '').toLowerCase().trim()}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          id: `lib-album-${key}`,
+          collectionId: t.collectionId || '',
+          title: albumTitle,
+          curator: t.artist || 'Artist',
+          subtitle: `Album • ${t.artist || 'Artist'}`,
+          cover: t.cover || '',
+          type: 'Album',
+          tracks: [t],
+        });
+      } else {
+        const existing = map.get(key);
+        if (!existing.tracks.some((ex) => ex.id === t.id)) {
+          existing.tracks.push(t);
+        }
+      }
+    });
+    return Array.from(map.values());
+  }, [likedTracks, recentlyPlayed]);
+
   // Filtered display items based on capsule and search
   const displayedItems = useMemo(() => {
     let items = [];
@@ -104,7 +134,7 @@ export function LibraryView({
     } else if (activeFilter === 'Artists') {
       items = artistsList;
     } else if (activeFilter === 'Albums') {
-      items = playlists;
+      items = [...albumsList, ...playlists.filter((p) => p.type === 'Album')];
     } else {
       // Downloaded: strictly show genuinely cached offline playlists
       items = getDownloadedPlaylists();
@@ -130,7 +160,7 @@ export function LibraryView({
       );
     }
     return result;
-  }, [activeFilter, allPlaylists, artistsList, playlists, searchQuery, sortMode]);
+  }, [activeFilter, allPlaylists, artistsList, albumsList, playlists, searchQuery, sortMode]);
 
   const { user, isAuthenticated } = useAuth();
 
@@ -228,8 +258,9 @@ export function LibraryView({
 
       {/* Playlists & Collections List */}
       <div className="flex flex-col gap-1.5">
-        {/* Liked Songs Special Pinned Row (shown on 'Playlists' filter) */}
-        {activeFilter === 'Playlists' && (
+        {/* Liked Songs Special Pinned Row (shown on 'Playlists' filter, respects search filter) */}
+        {activeFilter === 'Playlists' &&
+          (!searchQuery.trim() || 'liked songs'.includes(searchQuery.toLowerCase().trim())) && (
           <div
             onClick={() => onOpenPlaylist(likedSongsPlaylist)}
             className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] active:scale-[0.99] transition-all cursor-pointer border border-white/[0.04]"

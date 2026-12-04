@@ -170,9 +170,18 @@ export function App() {
     setActiveTab('library');
   };
 
-  // Find active playlist if custom
+  // Find active playlist if custom or Liked Songs collection
   const currentActivePlaylist = useMemo(() => {
     if (!selectedPlaylist) return null;
+    if (selectedPlaylist.isLikedCollection) {
+      return {
+        ...selectedPlaylist,
+        tracks: audio.likedTracks,
+        cover: audio.likedTracks[0]?.cover || '',
+        trackCount: audio.likedTracks.length,
+        subtitle: `Playlist • ${audio.likedTracks.length} songs`,
+      };
+    }
     if (selectedPlaylist.isCustom) {
       return (
         playlistsManager.customPlaylists.find((p) => p.id === selectedPlaylist.id) ||
@@ -180,7 +189,7 @@ export function App() {
       );
     }
     return selectedPlaylist;
-  }, [selectedPlaylist, playlistsManager.customPlaylists]);
+  }, [selectedPlaylist, playlistsManager.customPlaylists, audio.likedTracks]);
 
   return (
     <div className="w-full h-full min-h-screen bg-[#020204] flex items-center justify-center p-0 sm:p-4 overflow-hidden select-none">

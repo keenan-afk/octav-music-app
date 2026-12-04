@@ -310,13 +310,41 @@ export function PlaylistDetailView({
           {/* Secondary Actions */}
           <div className="flex items-center gap-4 text-white/70">
             <button
-              onClick={() => onToggleLike(playlist.id)}
+              onClick={() => {
+                if (playlist.isLikedCollection) {
+                  onShowToast?.('Saved in Liked Songs');
+                  return;
+                }
+                if (tracks.length === 0) {
+                  onShowToast?.('This playlist is empty');
+                  return;
+                }
+                const allLiked = tracks.every((t) => likedTrackIds.has(t.id));
+                if (allLiked) {
+                  tracks.forEach((t) => {
+                    if (likedTrackIds.has(t.id)) onToggleLike(t);
+                  });
+                  onShowToast?.('Removed songs from Liked Songs');
+                } else {
+                  let added = 0;
+                  tracks.forEach((t) => {
+                    if (!likedTrackIds.has(t.id)) {
+                      onToggleLike(t);
+                      added += 1;
+                    }
+                  });
+                  onShowToast?.(`Saved ${added || tracks.length} songs to Liked Songs`);
+                }
+              }}
               className="hover:text-white active:scale-90 transition-transform cursor-pointer"
-              title="Save to Library"
+              title="Save all songs to Liked Songs"
             >
               <Heart
                 className={`w-5 h-5 ${
-                  likedTrackIds.has(playlist.id) ? 'fill-[#1ed760] text-[#1ed760]' : ''
+                  playlist.isLikedCollection ||
+                  (tracks.length > 0 && tracks.every((t) => likedTrackIds.has(t.id)))
+                    ? 'fill-[#1ed760] text-[#1ed760]'
+                    : ''
                 }`}
               />
             </button>
@@ -527,7 +555,7 @@ export function PlaylistDetailView({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        onToggleLike(track.id);
+                        onToggleLike(track);
                         onShowToast?.(isLiked ? 'Removed from Liked Songs' : 'Saved to Liked Songs');
                       }}
                       className="p-1.5 text-white/40 hover:text-white active:scale-90 transition-all cursor-pointer"

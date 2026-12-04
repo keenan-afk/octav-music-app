@@ -214,6 +214,7 @@ export function useAudioController(user = null, region = 'ID') {
 
   const audioRef = useRef(null);
   const prefetchAudioRef = useRef(null);
+  const fadeTimerRef = useRef(null);
   const activeBlobUrlRef = useRef(null);
   const userRef = useRef(user);
   useEffect(() => {
@@ -612,6 +613,10 @@ export function useAudioController(user = null, region = 'ID') {
 
     return () => {
       flushListeningStats();
+      if (fadeTimerRef.current) {
+        clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
       audio.pause();
       if (activeBlobUrlRef.current) {
         try {
@@ -886,8 +891,8 @@ export function useAudioController(user = null, region = 'ID') {
           }
         }
         if (!targetStreamUrl) {
-          // Generous race timeout: allow 7000ms on user click (never prematurely cut to 30s preview), 3500ms on background transition
-          const timeoutMs = fromEnded ? 3500 : 7000;
+          // Generous race timeout: allow 7500ms on user click, 5500ms on background/ended transition to prevent mid-song hot-swap cuts
+          const timeoutMs = fromEnded ? 5500 : 7500;
           const resolved = await Promise.race([
             resolveFullAudioStream(track),
             new Promise((res) => setTimeout(() => res(''), timeoutMs)),
@@ -913,7 +918,7 @@ export function useAudioController(user = null, region = 'ID') {
           finalUrl.includes('itunes.apple.com');
 
         // Seamless Hot-Swap: If preview started because network was slow, automatically upgrade
-        // to full 320k stream the moment resolution finishes without interrupting playback!
+        // to full 320k stream only if actively playing early in preview & tab is visible (avoids OS background stutter)
         if (isPreviewStream) {
           resolveFullAudioStream(track)
             .then((fullUrl) => {
@@ -928,6 +933,8 @@ export function useAudioController(user = null, region = 'ID') {
                 const currentAudio = audioRef.current;
                 if (
                   currentAudio &&
+                  !currentAudio.paused &&
+                  (currentAudio.currentTime || 0) < 24 &&
                   (currentAudio.src.includes('AudioPreview') ||
                     currentAudio.src.includes('mzstatic') ||
                     currentAudio.src.includes('itunes.apple.com'))
@@ -954,6 +961,10 @@ export function useAudioController(user = null, region = 'ID') {
         }
 
         if (audio && finalUrl) {
+          if (fadeTimerRef.current) {
+            clearInterval(fadeTimerRef.current);
+            fadeTimerRef.current = null;
+          }
           if (audio.src !== finalUrl) {
             audio.src = finalUrl;
             audio.playbackRate = playbackSpeedRef.current || 1.0;
@@ -973,12 +984,16 @@ export function useAudioController(user = null, region = 'ID') {
                   let step = 0;
                   const totalSteps = 15;
                   const stepMs = 100;
-                  const timer = setInterval(() => {
+                  if (fadeTimerRef.current) clearInterval(fadeTimerRef.current);
+                  fadeTimerRef.current = setInterval(() => {
                     step++;
                     if (audioRef.current && step <= totalSteps) {
                       audioRef.current.volume = Math.min(curVol, (step / totalSteps) * curVol);
                     } else {
-                      clearInterval(timer);
+                      if (fadeTimerRef.current) {
+                        clearInterval(fadeTimerRef.current);
+                        fadeTimerRef.current = null;
+                      }
                       if (audioRef.current) audioRef.current.volume = curVol;
                     }
                   }, stepMs);
@@ -1224,29 +1239,34 @@ export function useAudioController(user = null, region = 'ID') {
     }
   }, [isMuted, volume]);
 
-  // Toggle Like with Full Track Object Persistence
+  // Toggle Like with Full Track Object Persistence (never stores placeholder ghost entries)
   const toggleLike = useCallback(
     (trackOrId) => {
-      const targetTrack =
+      const targetId = typeof trackOrId === 'object' ? trackOrId?.id : trackOrId;
+      if (!targetId) return;
+
+      const resolvedTrack =
         typeof trackOrId === 'object'
           ? trackOrId
-          : currentTrack?.id === trackOrId
+          : currentTrack?.id === targetId
             ? currentTrack
-            : REAL_INITIAL_TRACKS.find((t) => t.id === trackOrId) || {
-              id: trackOrId,
-              title: 'Liked Track',
-            };
+            : playlistQueue.find((t) => t.id === targetId) ||
+              recentlyPlayed.find((t) => t.id === targetId) ||
+              REAL_INITIAL_TRACKS.find((t) => t.id === targetId) ||
+              null;
 
       setLikedTracks((prev) => {
-        const exists = prev.some((t) => t.id === targetTrack.id);
+        const exists = prev.some((t) => t.id === targetId);
         if (exists) {
-          return prev.filter((t) => t.id !== targetTrack.id);
-        } else {
-          return [targetTrack, ...prev];
+          return prev.filter((t) => t.id !== targetId);
         }
+        if (!resolvedTrack || !resolvedTrack.title) {
+          return prev;
+        }
+        return [resolvedTrack, ...prev];
       });
     },
-    [currentTrack]
+    [currentTrack, playlistQueue, recentlyPlayed]
   );
 
   // Time formatters

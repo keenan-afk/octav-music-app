@@ -1557,8 +1557,8 @@ async function _searchJioSaavnCatalog(query, limit = 6) {
             }
             return { track: t, artistHits, titleHits, score: artistHits * 3 + titleHits };
           })
-          // Filter out completely unrelated cover/DJ remixes when query specifies artist + song
-          .filter((entry) => qTokens.length < 2 || entry.artistHits > 0)
+          // Filter out wrong songs when query specifies artist + song (must match artist AND title tokens)
+          .filter((entry) => qTokens.length < 2 || (entry.artistHits > 0 && entry.titleHits > 0))
           .sort((a, b) => b.score - a.score)
           .map((entry) => entry.track);
 
@@ -1597,19 +1597,50 @@ function _mapItunesSongItem(item, fallbackArtist = '') {
 
 async function _fetchQuickItunesTracks(query, region = 'ID') {
   const countryCode = region === 'US' ? 'US' : 'ID';
+  const lowQ = String(query || '').toLowerCase();
+  const variantRegex = /\b(remix|club edit|club mix|on vacation version|slowed|reverb|lofi|lo-fi|mashup|nightcore|sped up)\b/i;
+  const softVariantRegex = /\b(live|acoustic version)\b/i;
+  const qAllowsVariant = variantRegex.test(lowQ);
+  const qAllowsSoftVariant = softVariantRegex.test(lowQ);
+  const qTokens = normalizeMatchText(query).split(' ').filter((w) => w.length >= 2);
+
+  const scoreAndSort = (rawList) => {
+    const clean = rawList.filter((item) => {
+      if (!item.trackName || !item.previewUrl) return false;
+      if (isCompilationOrKaraoke(item.trackName, item.artistName, item.collectionName)) return false;
+      if (!qAllowsVariant && variantRegex.test(item.trackName)) return false;
+      return true;
+    });
+    const pool = clean.length > 0 ? clean : rawList.filter((item) => item.trackName && item.previewUrl && !isCompilationOrKaraoke(item.trackName, item.artistName, item.collectionName));
+    const scored = [...pool]
+      .map((item) => {
+        const artN = normalizeMatchText(item.artistName || '');
+        const titN = normalizeMatchText(item.trackName || '');
+        let artistHits = 0;
+        let titleHits = 0;
+        for (const tok of qTokens) {
+          if (artN.includes(tok)) artistHits += 1;
+          if (titN.includes(tok)) titleHits += 1;
+        }
+        let score = artistHits * 10 + titleHits * 2;
+        if (!variantRegex.test(item.trackName || '')) score += 4;
+        if (!qAllowsSoftVariant && softVariantRegex.test(item.trackName || '')) score -= 8;
+        return { item, score, artistHits };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const withArtist = scored.filter((e) => e.artistHits > 0);
+    const finalOrdered = withArtist.length > 0 ? withArtist : scored;
+    return finalOrdered.map((entry) => _mapItunesSongItem(entry.item));
+  };
+
   const fetchCountry = async (cc) => {
     try {
-      const url = `https://itunes.apple.com/search?country=${cc}&media=music&entity=song&limit=6&term=${encodeURIComponent(query)}`;
+      const url = `https://itunes.apple.com/search?country=${cc}&media=music&entity=song&limit=20&term=${encodeURIComponent(query)}`;
       const res = await fetch(url, { signal: safeTimeoutSignal(4500) });
       if (!res.ok) return { rateLimited: res.status === 403 || res.status === 429, tracks: [] };
       const data = await res.json();
-      const raw = (data.results || []).filter(
-        (item) =>
-          item.trackName &&
-          item.previewUrl &&
-          !isCompilationOrKaraoke(item.trackName, item.artistName, item.collectionName)
-      );
-      return { rateLimited: false, tracks: raw.map((item) => _mapItunesSongItem(item)) };
+      return { rateLimited: false, tracks: scoreAndSort(data.results || []) };
     } catch {
       return { rateLimited: false, tracks: [] };
     }
@@ -1829,7 +1860,7 @@ const GENRE_RSS_IDS = {
  */
 export async function fetchCategoryFeed(category, region = 'ID') {
   if (!category || category === 'All') return [];
-  const cacheKey = `cat_v2:${category}:${region}`;
+  const cacheKey = `cat_v3:${category}:${region}`;
   const cached = _readSessionCategoryCache(cacheKey);
   if (cached) return cached;
 
@@ -1856,7 +1887,7 @@ export async function fetchCategoryFeed(category, region = 'ID') {
  * Fetch distinct real tracks for SearchView Browse-All genre cards
  */
 export async function fetchGenrePlaylistTracks(genreId, genreTitle, region = 'ID') {
-  const cacheKey = `genre_v2:${genreId || genreTitle}:${region}`;
+  const cacheKey = `genre_v3:${genreId || genreTitle}:${region}`;
   const cached = _readSessionCategoryCache(cacheKey);
   if (cached) return cached;
 
