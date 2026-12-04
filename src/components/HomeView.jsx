@@ -59,13 +59,15 @@ export function HomeView({
     let active = true;
     async function loadTrendingAndCharts() {
       try {
-        const [trending, charts] = await Promise.all([
-          fetchTrendingTracks(region),
-          fetchTopCharts(region, 20),
-        ]);
+        const charts = await fetchTopCharts(region, 25);
         if (!active) return;
-        if (trending.length > 0) setTrendingTracks(trending);
-        if (charts.length > 0) setChartTracks(charts);
+        if (charts.length > 0) {
+          setChartTracks(charts);
+          setTrendingTracks(charts.slice(0, 12));
+        } else {
+          const trending = await fetchTrendingTracks(region, 12);
+          if (active && trending.length > 0) setTrendingTracks(trending);
+        }
       } catch (err) {
         console.warn('Failed loading trending/chart tracks:', err);
       }
@@ -281,7 +283,7 @@ export function HomeView({
 
   const trendingDisplayTracks = useMemo(() => {
     if (isTrending && categoryTracks.length > 0) return categoryTracks;
-    if (isTrending && chartTracks.length > 0) return chartTracks;
+    if (chartTracks.length > 0) return chartTracks;
     return trendingTracks;
   }, [isTrending, categoryTracks, chartTracks, trendingTracks]);
 

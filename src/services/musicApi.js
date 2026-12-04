@@ -1292,87 +1292,21 @@ export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
 }
 
 /**
- * Fetch Real Trending / Top Tracks for Search Default State
+ * Fetch Real Live Trending / Top Tracks from regional charts
  */
-export async function fetchTrendingTracks(region = 'ID') {
-  const trendingQueries =
-    region === 'ID'
-      ? [
-        'Sheila On 7 Dan',
-        'Dewa 19 Kangen',
-        'Noah Separuh Aku',
-        'Payung Teduh Akad',
-        'Sheila On 7 Sephia',
-        "Guns N' Roses November Rain",
-        'Avenged Sevenfold Dear God',
-        'Dewa 19 Pupus',
-      ]
-      : [
-        "Guns N' Roses Sweet Child O' Mine",
-        'Avenged Sevenfold Dear God',
-        'Oasis Wonderwall',
-        'Radiohead Creep',
-        'Arctic Monkeys Do I Wanna Know',
-        'Queen Bohemian Rhapsody',
-        'Coldplay Fix You',
-        'Nirvana Smells Like Teen Spirit',
-      ];
-
-  const results = [];
-  for (const q of trendingQueries.slice(0, 6)) {
-    try {
-      const res = await searchMusic(q, region);
-      if (res.length > 0) {
-        results.push(res[0]);
-      }
-    } catch (e) {
-      // Continue
-    }
+export async function fetchTrendingTracks(region = 'ID', limit = 12) {
+  const charts = await fetchTopCharts(region, Math.max(limit, 20));
+  if (charts.length > 0) {
+    return charts.slice(0, limit);
   }
-
-  return results;
+  return [];
 }
 
 /**
- * Real Home Feed Initialization with Region-Aware Rotation
+ * Live Home Feed Initialization from current regional charts
  */
 export async function fetchHomeFeed(region = 'ID') {
-  const featuredRequests =
-    region === 'ID'
-      ? [
-        { title: 'Dan...', query: 'Sheila On 7 Dan' },
-        { title: 'Kangen', query: 'Dewa 19 Kangen' },
-        { title: 'Separuh Aku', query: 'Noah Separuh Aku' },
-        { title: 'Akad', query: 'Payung Teduh Akad' },
-        { title: 'November Rain', query: "Guns N' Roses November Rain" },
-        { title: 'Dear God', query: 'Avenged Sevenfold Dear God' },
-        { title: 'Sephia', query: 'Sheila On 7 Sephia' },
-        { title: 'Pupus', query: 'Dewa 19 Pupus' },
-      ]
-      : [
-        { title: 'November Rain', query: "Guns N' Roses November Rain" },
-        { title: 'Dear God', query: 'Avenged Sevenfold Dear God' },
-        { title: 'Wonderwall', query: 'Oasis Wonderwall' },
-        { title: 'Bohemian Rhapsody', query: 'Queen Bohemian Rhapsody' },
-        { title: 'Creep', query: 'Radiohead Creep' },
-        { title: 'Do I Wanna Know?', query: 'Arctic Monkeys Do I Wanna Know' },
-        { title: 'Fix You', query: 'Coldplay Fix You' },
-        { title: 'Smells Like Teen Spirit', query: 'Nirvana Smells Like Teen Spirit' },
-      ];
-
-  const quickPicks = [];
-  for (const req of featuredRequests) {
-    try {
-      const tracks = await searchMusic(req.query, region);
-      if (tracks.length > 0) {
-        quickPicks.push(tracks[0]);
-      }
-    } catch (e) {
-      // Continue
-    }
-  }
-
-  return quickPicks;
+  return fetchTrendingTracks(region, 8);
 }
 
 /**
