@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Sparkles } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { LiquidSurface } from './LiquidGlassFilter';
-import { LiquidSlider, LiquidToggle } from './LiquidControls';
+import { LiquidToggle } from './LiquidControls';
+import { LiquidGlassSlider } from './LiquidGlassSlider';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { SHEET_SPRING } from '../utils/motionConfig';
 import { audioEqualizer } from '../services/audioEqualizer';
 
 /**
@@ -100,8 +104,6 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
     };
   }, [isOpen, isPlaying]);
 
-  if (!isOpen) return null;
-
   const handleBandChange = (bandId, value) => {
     const num = parseFloat(value);
     setBands((prev) => ({ ...prev, [bandId]: num }));
@@ -144,159 +146,170 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
   ];
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md select-none animate-in fade-in duration-200">
-      <LiquidSurface
-        rounded="rounded-3xl"
-        className="w-full max-w-[380px]"
-        contentClassName="p-5"
-        style={{
-          background:
-            'linear-gradient(145deg, rgba(24, 24, 32, 0.88) 0%, rgba(12, 12, 18, 0.8) 100%)',
-          backdropFilter: 'blur(32px) saturate(190%) brightness(1.05)',
-          boxShadow:
-            'inset 0 1px 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08), 0 25px 60px rgba(0, 0, 0, 0.95)',
-        }}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/[0.08]">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-[#1ed760]/20 flex items-center justify-center text-[#1ed760] border border-[#1ed760]/30 shadow-[0_0_12px_rgba(30,215,96,0.3)]">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-extrabold text-white tracking-tight">
-                Spatial Audio & EQ
-              </h2>
-              <p className="text-[10px] text-white/50 font-semibold">
-                Sound presets & effects
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full lg-glass-btn text-white/85 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
-            title="Close"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="spatial-audio-modal"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md select-none"
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0, y: 16 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.94, opacity: 0, y: 16 }}
+            transition={SHEET_SPRING}
+            className="w-full max-w-[380px]"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Spatial Audio Toggle & Mode Selector */}
-        <div className="mb-4 p-3 rounded-2xl lg-rim bg-white/[0.04]">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-white">Spatial Audio</span>
-            </div>
-
-            {/* Tactile Auvalys-style Liquid Glass Capsule Switch */}
-            <LiquidToggle
-              checked={isSpatialEnabled}
-              onChange={handleSpatialToggle}
-              ariaLabel="Toggle Spatial Audio"
-            />
-          </div>
-
-          {/* Spatial Mode Pills */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {[
-              { id: 'stereo', label: 'Wide Stereo' },
-              { id: 'studio', label: 'Studio' },
-              { id: 'vision', label: 'Immersive 3D' },
-            ].map((m) => {
-              const isSelected = spatialMode === m.id && isSpatialEnabled;
-              return (
-                <button
-                  key={m.id}
-                  disabled={!isSpatialEnabled}
-                  onClick={() => handleModeChange(m.id)}
-                  className={`py-1.5 px-2 rounded-full text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
-                    isSelected
-                      ? 'lg-glass-lens text-white'
-                      : 'lg-glass-pill text-white/65 hover:text-white disabled:opacity-40'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Live Audio Visualizer Spectrum */}
-        <div className="h-8 flex items-end justify-between px-2 mb-3 bg-black/20 rounded-xl py-1">
-          {spectrum.map((val, idx) => (
-            <div
-              key={idx}
-              className="w-4 rounded-full bg-gradient-to-t from-[#1ed760] to-emerald-300 transition-all duration-75"
-              style={{
-                height: `${Math.max(15, Math.min(100, val))}%`,
-                boxShadow: '0 0 8px rgba(30, 215, 96, 0.5)',
-              }}
-            />
-          ))}
-        </div>
-
-        {/* 5-Band Sliders */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between text-[11px] font-bold text-white/50 mb-2">
-            <span>Acoustic Frequency Bands</span>
-            <span>-12dB / +12dB</span>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            {bandConfigs.map((band) => (
-              <div key={band.id} className="flex items-center gap-2">
-                <div className="w-14 flex flex-col">
-                  <span className="text-[11px] font-bold text-white leading-none">
-                    {band.label}
-                  </span>
-                  <span className="text-[9px] font-medium text-white/40">
-                    {band.desc}
-                  </span>
+            <LiquidSurface
+              rounded="rounded-3xl"
+              className="w-full"
+              contentClassName="p-5"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/[0.08]">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-full bg-[#1ed760]/20 flex items-center justify-center text-[#1ed760] border border-[#1ed760]/30">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-extrabold text-white tracking-tight">
+                      Spatial Audio & EQ
+                    </h2>
+                    <p className="text-[10px] text-white/50 font-semibold">
+                      Sound presets & effects
+                    </p>
+                  </div>
                 </div>
 
-                {/* Refractive Liquid Glass Horizontal Slider */}
-                <LiquidSlider
-                  min={-12}
-                  max={12}
-                  step={0.5}
-                  bipolar
-                  value={bands[band.id]}
-                  onChange={(next) => handleBandChange(band.id, next)}
-                  ariaLabel={`${band.label} (${band.desc})`}
-                  className="flex-1"
-                />
-
-                <span className="w-10 text-right text-[11px] font-mono font-bold text-white/80">
-                  {bands[band.id] > 0 ? `+${bands[band.id]}` : bands[band.id]}dB
-                </span>
+                <LiquidGlassButton
+                  variant="glass"
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-full text-white/85 flex items-center justify-center"
+                  title="Close"
+                  ariaLabel="Close spatial audio"
+                >
+                  <X className="w-4 h-4" />
+                </LiquidGlassButton>
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Presets */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
-          {presetsList.map((p) => {
-            const isSelected = activePreset === p.id;
-            return (
-              <button
-                key={p.id}
-                onClick={() => handlePresetSelect(p.id)}
-                className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold transition-all cursor-pointer active:scale-95 ${
-                  isSelected
-                    ? 'lg-glass-btn-emerald text-black'
-                    : 'lg-glass-pill text-white/75 hover:text-white'
-                }`}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      </LiquidSurface>
-    </div>
+              {/* Spatial Audio Toggle & Mode Selector */}
+              <div className="mb-4 p-3 rounded-2xl lg-rim bg-white/[0.04]">
+                <div className="flex items-center justify-between mb-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-white">Spatial Audio</span>
+                  </div>
+
+                  {/* Tactile Liquid Glass Capsule Switch */}
+                  <LiquidToggle
+                    checked={isSpatialEnabled}
+                    onChange={handleSpatialToggle}
+                    ariaLabel="Toggle Spatial Audio"
+                  />
+                </div>
+
+                {/* Spatial Mode Pills */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'stereo', label: 'Wide Stereo' },
+                    { id: 'studio', label: 'Studio' },
+                    { id: 'vision', label: 'Immersive 3D' },
+                  ].map((m) => {
+                    const isSelected = spatialMode === m.id && isSpatialEnabled;
+                    return (
+                      <LiquidGlassButton
+                        key={m.id}
+                        variant={isSelected ? 'pill' : 'glass'}
+                        disabled={!isSpatialEnabled}
+                        onClick={() => handleModeChange(m.id)}
+                        className={`py-1.5 px-2 rounded-full text-[11px] font-bold ${
+                          isSelected ? 'text-white' : 'text-white/65'
+                        }`}
+                      >
+                        {m.label}
+                      </LiquidGlassButton>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Live Audio Visualizer Spectrum */}
+              <div className="h-8 flex items-end justify-between px-2 mb-3 bg-black/20 rounded-xl py-1">
+                {spectrum.map((val, idx) => (
+                  <div
+                    key={idx}
+                    className="w-4 rounded-full bg-gradient-to-t from-[#1ed760] to-emerald-300 transition-all duration-75"
+                    style={{
+                      height: `${Math.max(15, Math.min(100, val))}%`,
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* 5-Band Sliders */}
+              <div className="mb-4">
+                <div className="flex items-center justify-between text-[11px] font-bold text-white/50 mb-2">
+                  <span>Acoustic Frequency Bands</span>
+                  <span>-12dB / +12dB</span>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {bandConfigs.map((band) => (
+                    <div key={band.id} className="flex items-center gap-2">
+                      <div className="w-14 flex flex-col">
+                        <span className="text-[11px] font-bold text-white leading-none">
+                          {band.label}
+                        </span>
+                        <span className="text-[9px] font-medium text-white/40">
+                          {band.desc}
+                        </span>
+                      </div>
+
+                      {/* Morphing Liquid Glass Horizontal Slider */}
+                      <LiquidGlassSlider
+                        min={-12}
+                        max={12}
+                        step={0.5}
+                        bipolar
+                        value={bands[band.id]}
+                        onChange={(next) => handleBandChange(band.id, next)}
+                        ariaLabel={`${band.label} (${band.desc})`}
+                        className="flex-1"
+                      />
+
+                      <span className="w-10 text-right text-[11px] font-mono font-bold text-white/80">
+                        {bands[band.id] > 0 ? `+${bands[band.id]}` : bands[band.id]}dB
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Presets */}
+              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
+                {presetsList.map((p) => {
+                  const isSelected = activePreset === p.id;
+                  return (
+                    <LiquidGlassButton
+                      key={p.id}
+                      variant={isSelected ? 'emerald' : 'pill'}
+                      onClick={() => handlePresetSelect(p.id)}
+                      className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold ${
+                        isSelected ? 'text-black' : 'text-white/80'
+                      }`}
+                    >
+                      {p.label}
+                    </LiquidGlassButton>
+                  );
+                })}
+              </div>
+            </LiquidSurface>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, Sliders, RotateCcw, Check } from 'lucide-react';
+import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { audioEqualizer, EQ_PRESETS, EQ_BANDS_INFO } from '../services/audioEqualizer';
-import { LiquidVerticalSlider } from './LiquidControls';
-import gsap from 'gsap';
+import { LiquidGlassSlider } from './LiquidGlassSlider';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { SHEET_SPRING } from '../utils/motionConfig';
 
 /**
  * 5-Band Studio Equalizer & IEM Monitor Reference Modal
@@ -10,7 +12,7 @@ import gsap from 'gsap';
  * Audiophile Presets: Flat / IEM Reference, Rock & Metal, Vocal & Acoustic, Late Night Warm, Custom
  */
 export function AudioEQModal({ isOpen, onClose, onShowToast }) {
-  const modalRef = useRef(null);
+  const dragControls = useDragControls();
   const [bandValues, setBandValues] = useState(() => audioEqualizer.getBandValues());
   const [activePreset, setActivePreset] = useState(() => audioEqualizer.getActivePreset());
 
@@ -27,40 +29,6 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
     return () => {
       active = false;
     };
-  }, [isOpen]);
-
-  // GSAP spring sheet animation
-  useEffect(() => {
-    const modal = modalRef.current;
-    if (!modal) return;
-
-    if (isOpen) {
-      modal.style.display = 'flex';
-      gsap.killTweensOf(modal);
-      gsap.fromTo(
-        modal,
-        { y: '100%', opacity: 0.85 },
-        {
-          y: '0%',
-          opacity: 1,
-          duration: 0.42,
-          ease: 'back.out(1.12)',
-          force3D: true,
-        }
-      );
-    } else {
-      gsap.killTweensOf(modal);
-      gsap.to(modal, {
-        y: '100%',
-        opacity: 0.85,
-        duration: 0.28,
-        ease: 'power3.in',
-        force3D: true,
-        onComplete: () => {
-          if (modal) modal.style.display = 'none';
-        },
-      });
-    }
   }, [isOpen]);
 
   // Handle individual slider drag
@@ -115,71 +83,91 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
     return `${curvePoints} L 315 85 L 25 85 Z`;
   }, [curvePoints]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="absolute inset-0 z-50 flex items-end justify-center pointer-events-auto select-none">
-      {/* Backdrop blur */}
-      <div
-        onClick={onClose}
-        className="absolute inset-0 bg-black/65 backdrop-blur-md transition-opacity"
-      />
-
-      {/* Floating Bottom Modal Sheet */}
-      <div
-        ref={modalRef}
-        className="relative w-full max-w-[430px] max-h-[90vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 lg-rim shadow-[0_-20px_50px_rgba(0,0,0,0.9)] flex flex-col gap-4"
-        style={{
-          background: 'linear-gradient(160deg, rgba(26, 28, 36, 0.92) 0%, rgba(10, 11, 16, 0.96) 100%)',
-          backdropFilter: 'blur(35px) saturate(210%) brightness(1.06)',
-        }}
-      >
-        {/* Grab Handle */}
-        <div className="w-10 h-1 bg-white/25 rounded-full mx-auto -mt-2 mb-1" />
-
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl lg-glass-pill flex items-center justify-center text-[#1ed760] shadow-sm">
-              <Sliders className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-black tracking-tight">
-                Equalizer
-              </h2>
-              <p className="text-xs text-white/50">Adjust sound frequencies</p>
-            </div>
-          </div>
-          <button
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="audio-eq-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-50 flex items-end justify-center pointer-events-auto select-none"
+        >
+          {/* Backdrop blur */}
+          <div
             onClick={onClose}
-            className="w-8 h-8 rounded-full lg-glass-btn active:scale-90 flex items-center justify-center transition-all cursor-pointer"
-          >
-            <X className="w-4 h-4 text-white/85" />
-          </button>
-        </div>
+            className="absolute inset-0 bg-black/65 backdrop-blur-md"
+          />
 
-        {/* 1-Tap Audiophile & Musician Presets Row */}
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1 -mx-1 px-1">
-          {Object.values(EQ_PRESETS)
-            .filter((p) => p.id !== 'custom')
-            .map((p) => {
-            const isActive = activePreset === p.id;
-            return (
-              <button
-                key={p.id}
-                onClick={() => handleSelectPreset(p.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 ${
-                  isActive
-                    ? 'lg-glass-btn-emerald text-black'
-                    : 'lg-glass-pill text-white/75 hover:text-white'
-                }`}
-              >
-                {isActive && <Check className="w-3 h-3 stroke-[3]" />}
-                <span>{p.name}</span>
-              </button>
-            );
-          })}
-        </div>
+          {/* Floating Bottom Modal Sheet */}
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={SHEET_SPRING}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.05, bottom: 0.45 }}
+            onDragEnd={(_e, info) => {
+              if (info.offset.y > 110 || info.velocity.y > 500) {
+                onClose?.();
+              }
+            }}
+            className="relative w-full max-w-[430px] max-h-[90vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 liquid-glass-dock lg-rim flex flex-col gap-4"
+          >
+            {/* Grab Handle & Header (Drag Trigger) */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="touch-none cursor-grab active:cursor-grabbing -mx-6 -mt-6 px-6 pt-4 pb-2"
+            >
+              <div className="w-10 h-1 bg-white/25 rounded-full mx-auto mb-3" />
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl liquid-glass-pill flex items-center justify-center text-[#1ed760]">
+                    <Sliders className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-black tracking-tight">Equalizer</h2>
+                    <p className="text-xs text-white/50">Adjust sound frequencies</p>
+                  </div>
+                </div>
+                <LiquidGlassButton
+                  variant="glass"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-full flex items-center justify-center"
+                  ariaLabel="Close equalizer"
+                >
+                  <X className="w-4 h-4 text-white/90" />
+                </LiquidGlassButton>
+              </div>
+            </div>
+
+            {/* 1-Tap Audiophile & Musician Presets Row */}
+            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1 -mx-1 px-1">
+              {Object.values(EQ_PRESETS)
+                .filter((p) => p.id !== 'custom')
+                .map((p) => {
+                  const isActive = activePreset === p.id;
+                  return (
+                    <LiquidGlassButton
+                      key={p.id}
+                      variant={isActive ? 'emerald' : 'pill'}
+                      onClick={() => handleSelectPreset(p.id)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${
+                        isActive ? 'text-black' : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      {isActive && <Check className="w-3 h-3 stroke-[3]" />}
+                      <span>{p.name}</span>
+                    </LiquidGlassButton>
+                  );
+                })}
+            </div>
 
         {/* Interactive Response Curve Visualizer */}
         <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] relative overflow-hidden">
@@ -278,7 +266,9 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
                   </span>
 
                   {/* Vertical Refractive Liquid Glass Slider */}
-                  <LiquidVerticalSlider
+                  <LiquidGlassSlider
+                    orientation="vertical"
+                    bipolar
                     min={-12}
                     max={12}
                     step={1}
@@ -312,23 +302,27 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
 
         {/* Footer Actions */}
         <div className="flex items-center justify-between pt-1">
-          <button
+          <LiquidGlassButton
+            variant="pill"
             onClick={handleResetFlat}
-            className="px-4 py-2 rounded-full lg-glass-pill active:scale-95 text-xs font-semibold text-white/80 hover:text-white transition-all cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-2 rounded-full text-xs font-semibold text-white/85"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset to Flat</span>
-          </button>
+          </LiquidGlassButton>
 
-          <button
+          <LiquidGlassButton
+            variant="emerald"
             onClick={onClose}
-            className="px-6 py-2 rounded-full lg-glass-btn-emerald active:scale-95 text-black text-xs font-extrabold transition-all cursor-pointer"
+            className="px-6 py-2 rounded-full text-black text-xs font-extrabold"
           >
             Done
-          </button>
+          </LiquidGlassButton>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

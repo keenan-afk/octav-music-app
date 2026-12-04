@@ -1,8 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Lock, Mail, User, Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../context/useAuth';
 import { OctavLogo } from './OctavLogo';
-import gsap from 'gsap';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { LIQUID_SPRING, SHEET_SPRING } from '../utils/motionConfig';
 
 export function AuthModal({ onShowToast }) {
   const {
@@ -23,9 +25,6 @@ export function AuthModal({ onShowToast }) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const modalRef = useRef(null);
-  const tabPillRef = useRef(null);
-
   // Sync mode with context
   useEffect(() => {
     let active = true;
@@ -40,47 +39,6 @@ export function AuthModal({ onShowToast }) {
       active = false;
     };
   }, [authModalMode]);
-
-  // GSAP tab indicator animation
-  useEffect(() => {
-    if (!tabPillRef.current) return;
-    gsap.to(tabPillRef.current, {
-      x: mode === 'signin' ? '0%' : '100%',
-      duration: 0.28,
-      ease: 'power3.out',
-    });
-  }, [mode]);
-
-  // GSAP Entrance & Exit
-  useEffect(() => {
-    const el = modalRef.current;
-    if (!el) return;
-
-    if (isAuthModalOpen) {
-      el.style.display = 'flex';
-      gsap.killTweensOf(el);
-      gsap.fromTo(
-        el,
-        { scale: 0.94, opacity: 0, y: 20 },
-        { scale: 1, opacity: 1, y: 0, duration: 0.35, ease: 'back.out(1.15)', force3D: true }
-      );
-    } else {
-      gsap.killTweensOf(el);
-      gsap.to(el, {
-        scale: 0.94,
-        opacity: 0,
-        y: 20,
-        duration: 0.25,
-        ease: 'power3.in',
-        force3D: true,
-        onComplete: () => {
-          if (el) el.style.display = 'none';
-        },
-      });
-    }
-  }, [isAuthModalOpen]);
-
-  if (!isAuthModalOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -133,86 +91,98 @@ export function AuthModal({ onShowToast }) {
   };
 
   return (
-    <div className="absolute inset-0 z-[65] flex items-center justify-center p-4 select-none pointer-events-auto">
-      {/* Dimmed backdrop */}
-      <div
-        onClick={closeAuthModal}
-        className="absolute inset-0 bg-black/75 backdrop-blur-xl transition-opacity"
-      />
-
-      {/* Liquid Glass Dialog Card */}
-      <div
-        ref={modalRef}
-        className="relative w-full max-w-[390px] rounded-[36px] p-6 text-white z-10 flex flex-col gap-4 border border-white/20 overflow-hidden"
-        style={{
-          display: isAuthModalOpen ? 'flex' : 'none',
-          background: 'linear-gradient(150deg, rgba(24, 24, 32, 0.92) 0%, rgba(10, 10, 14, 0.96) 100%)',
-          backdropFilter: 'blur(32px) saturate(190%) brightness(1.05)',
-          boxShadow:
-            'inset 0 1px 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08), 0 30px 80px rgba(0, 0, 0, 0.95)',
-        }}
-      >
-          {/* Subtle Ambient Color Glow behind card */}
+    <AnimatePresence>
+      {isAuthModalOpen && (
+        <motion.div
+          key="auth-modal-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-[65] flex items-center justify-center p-4 select-none pointer-events-auto"
+        >
+          {/* Dimmed backdrop */}
           <div
-            className="absolute -top-16 -left-16 w-48 h-48 rounded-full bg-[#1ed760]/20 blur-3xl pointer-events-none"
+            onClick={closeAuthModal}
+            className="absolute inset-0 bg-black/75 backdrop-blur-xl"
           />
 
-          {/* Close button & Brand Header */}
-          <div className="flex items-center justify-between">
-            {/* Signature Octav Geometric Logo */}
-            <OctavLogo size={24} showWordmark={true} />
+          {/* Liquid Glass Dialog Card */}
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0, y: 18 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.95, opacity: 0, y: 14 }}
+            transition={SHEET_SPRING}
+            className="relative w-full max-w-[390px] rounded-[36px] p-6 text-white z-10 flex flex-col gap-4 liquid-glass-dock lg-rim overflow-hidden"
+          >
+              {/* Close button & Brand Header */}
+              <div className="flex items-center justify-between">
+                {/* Signature Octav Geometric Logo */}
+                <OctavLogo size={24} showWordmark={true} />
 
-            <button
-              onClick={closeAuthModal}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
-              title="Close modal"
-            >
-              <X className="w-4 h-4 text-white/80" />
-            </button>
-          </div>
+                <LiquidGlassButton
+                  variant="glass"
+                  onClick={closeAuthModal}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-white/85"
+                  title="Close modal"
+                  ariaLabel="Close sign in dialog"
+                >
+                  <X className="w-4 h-4" />
+                </LiquidGlassButton>
+              </div>
 
-          <div className="text-center pt-1">
-            <h2 className="text-xl font-extrabold text-white tracking-tight">
-              {mode === 'signin' ? 'Welcome to Octav' : 'Create your Octav Account'}
-            </h2>
-            <p className="text-xs text-white/60 mt-0.5">
-              {mode === 'signin'
-                ? 'Sign in to access your saved library & playlists'
-                : 'Join Octav to save your music and playlists'}
-            </p>
-          </div>
+              <div className="text-center pt-1">
+                <h2 className="text-xl font-extrabold text-white tracking-tight">
+                  {mode === 'signin' ? 'Welcome to Octav' : 'Create your Octav Account'}
+                </h2>
+                <p className="text-xs text-white/60 mt-0.5">
+                  {mode === 'signin'
+                    ? 'Sign in to access your saved library & playlists'
+                    : 'Join Octav to save your music and playlists'}
+                </p>
+              </div>
 
-          {/* Mode Switcher Tabs */}
-          <div className="relative p-1 rounded-2xl bg-white/[0.06] border border-white/10 grid grid-cols-2">
-            <div
-              ref={tabPillRef}
-              className="absolute top-1 left-1 bottom-1 w-[calc(50%-4px)] rounded-xl bg-white/20 border border-white/20 shadow-md pointer-events-none"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signin');
-                setErrorMessage('');
-              }}
-              className={`relative z-10 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                mode === 'signin' ? 'text-white' : 'text-white/60 hover:text-white'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setErrorMessage('');
-              }}
-              className={`relative z-10 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                mode === 'signup' ? 'text-white' : 'text-white/60 hover:text-white'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
+              {/* Mode Switcher Tabs with Shared layoutId Glass Lens */}
+              <div className="relative p-1 rounded-2xl liquid-glass-dock grid grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('signin');
+                    setErrorMessage('');
+                  }}
+                  className={`relative z-10 py-2 text-xs font-bold transition-colors cursor-pointer rounded-xl ${
+                    mode === 'signin' ? 'text-white' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  {mode === 'signin' && (
+                    <motion.div
+                      layoutId="octav-auth-tab"
+                      transition={LIQUID_SPRING}
+                      className="liquid-glass-pill absolute inset-0 rounded-xl -z-10"
+                    />
+                  )}
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('signup');
+                    setErrorMessage('');
+                  }}
+                  className={`relative z-10 py-2 text-xs font-bold transition-colors cursor-pointer rounded-xl ${
+                    mode === 'signup' ? 'text-white' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  {mode === 'signup' && (
+                    <motion.div
+                      layoutId="octav-auth-tab"
+                      transition={LIQUID_SPRING}
+                      className="liquid-glass-pill absolute inset-0 rounded-xl -z-10"
+                    />
+                  )}
+                  Create Account
+                </button>
+              </div>
 
           {/* Continue with Google 1-Tap Button */}
           <button
@@ -340,16 +310,19 @@ export function AuthModal({ onShowToast }) {
             </button>
           </form>
 
-        <div className="text-center pt-1">
-          <button
-            onClick={closeAuthModal}
-            className="text-xs text-white/50 hover:text-white transition-colors cursor-pointer"
-          >
-            Continue as Guest
-          </button>
-        </div>
-      </div>
-    </div>
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={closeAuthModal}
+                className="text-xs text-white/50 hover:text-white transition-colors cursor-pointer"
+              >
+                Continue as Guest
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

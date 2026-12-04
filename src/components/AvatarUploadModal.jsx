@@ -1,5 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { X, Upload, Link as LinkIcon, Check, Camera, Image as ImageIcon } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { SHEET_SPRING } from '../utils/motionConfig';
 
 /**
  * AvatarUploadModal
@@ -15,8 +18,6 @@ export function AvatarUploadModal({ isOpen, onClose, currentAvatar, onSaveAvatar
   const [previewSrc, setPreviewSrc] = useState(currentAvatar || '');
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef(null);
-
-  if (!isOpen) return null;
 
   // Process file upload via offscreen HTML5 Canvas
   const handleFileChange = (e) => {
@@ -92,35 +93,45 @@ export function AvatarUploadModal({ isOpen, onClose, currentAvatar, onSaveAvatar
   };
 
   return (
-    <div className="absolute inset-0 z-[70] flex items-center justify-center p-4 pointer-events-auto select-none">
-      {/* Blurred Backdrop */}
-      <div
-        onClick={onClose}
-        className="absolute inset-0 bg-black/75 backdrop-blur-xl transition-opacity cursor-pointer"
-      />
-
-      {/* Modal Dialog Card */}
-      <div
-        className="relative w-full max-w-[360px] rounded-[32px] p-5 text-white z-10 flex flex-col gap-4 border border-white/20 shadow-[0_25px_60px_rgba(0,0,0,0.9)] overflow-hidden"
-        style={{
-          background: 'linear-gradient(150deg, rgba(22, 22, 28, 0.96) 0%, rgba(10, 10, 14, 0.98) 100%)',
-          backdropFilter: 'blur(32px) saturate(190%) brightness(1.05)',
-          boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.4), 0 25px 50px rgba(0, 0, 0, 0.95)',
-        }}
-      >
-        {/* Top Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Camera className="w-4 h-4 text-[#1ed760]" />
-            <h3 className="text-base font-extrabold tracking-tight text-white">Profile Picture</h3>
-          </div>
-          <button
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="avatar-upload-modal"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-[70] flex items-center justify-center p-4 pointer-events-auto select-none"
+        >
+          {/* Blurred Backdrop */}
+          <div
             onClick={onClose}
-            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+            className="absolute inset-0 bg-black/75 backdrop-blur-xl cursor-pointer"
+          />
+
+          {/* Modal Dialog Card */}
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0, y: 16 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.95, opacity: 0, y: 12 }}
+            transition={SHEET_SPRING}
+            className="relative w-full max-w-[360px] rounded-[32px] p-5 text-white z-10 flex flex-col gap-4 liquid-glass-dock lg-rim overflow-hidden"
           >
-            <X className="w-3.5 h-3.5 text-white/80" />
-          </button>
-        </div>
+            {/* Top Header */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Camera className="w-4 h-4 text-[#1ed760]" />
+                <h3 className="text-base font-extrabold tracking-tight text-white">Profile Picture</h3>
+              </div>
+              <LiquidGlassButton
+                variant="glass"
+                onClick={onClose}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-white/85"
+                ariaLabel="Close avatar dialog"
+              >
+                <X className="w-3.5 h-3.5" />
+              </LiquidGlassButton>
+            </div>
 
         {/* Live Preview Avatar */}
         <div className="flex flex-col items-center justify-center py-2">
@@ -211,25 +222,29 @@ export function AvatarUploadModal({ isOpen, onClose, currentAvatar, onSaveAvatar
 
         {/* Action Buttons */}
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.08]">
-          <button
+          <LiquidGlassButton
             type="button"
+            variant="glass"
             onClick={onClose}
-            className="py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white active:scale-95 transition-all cursor-pointer"
+            className="py-2.5 rounded-xl text-xs font-bold text-white"
           >
             Cancel
-          </button>
-          <button
+          </LiquidGlassButton>
+          <LiquidGlassButton
             type="button"
+            variant="emerald"
             onClick={handleSave}
             disabled={isProcessing}
-            className="py-2.5 rounded-xl bg-[#1ed760] hover:bg-[#1bc456] text-black text-xs font-extrabold shadow-[0_4px_16px_rgba(30,215,96,0.35)] active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="py-2.5 rounded-xl text-black text-xs font-extrabold"
           >
             <Check className="w-3.5 h-3.5 stroke-[3]" />
             <span>Save Avatar</span>
-          </button>
+          </LiquidGlassButton>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

@@ -1,10 +1,21 @@
-import React, { useRef, useState, useCallback } from 'react';
+import React, { useRef, useState, useCallback, useMemo } from 'react';
+
+function isDesktopChromiumEngine() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isAppleWebKitMobile = /iPhone|iPad|iPod/i.test(ua) || (/Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua));
+  return !isAppleWebKitMobile && /Chrome|Chromium|Edg/i.test(ua);
+}
 
 /**
  * Optical Liquid Glass Filter Engine
- * Global SVG filter providing microscopic liquid refraction displacement.
+ * Mounts subtle edge-refraction SVG filter (#liquid-refract) ONLY on desktop Chromium
+ * and cleanly skips on WebKit/iOS to keep frame rates locked at 60fps.
  */
 export function LiquidGlassFilter() {
+  const mountFilter = useMemo(() => isDesktopChromiumEngine(), []);
+  if (!mountFilter) return null;
+
   return (
     <svg
       className="absolute top-0 left-0 w-0 h-0 pointer-events-none opacity-0 select-none overflow-hidden"
@@ -13,16 +24,16 @@ export function LiquidGlassFilter() {
     >
       <defs>
         <filter
-          id="liquid-refraction"
-          x="-10%"
-          y="-10%"
-          width="120%"
-          height="120%"
+          id="liquid-refract"
+          x="-8%"
+          y="-8%"
+          width="116%"
+          height="116%"
           filterUnits="objectBoundingBox"
         >
           <feTurbulence
             type="fractalNoise"
-            baseFrequency="0.018"
+            baseFrequency="0.015"
             numOctaves="2"
             result="noise"
           />
@@ -41,11 +52,7 @@ export function LiquidGlassFilter() {
 
 /**
  * Reusable LiquidSurface Component
- * Applies Apple iOS 26 / visionOS optical liquid glass properties:
- * - Edge-bending refraction + blur(36px) saturate(210%)
- * - Multi-stop specular rim lights
- * - Micro-interactive cursor / touch tracking sheen
- * - Precision border beveling
+ * Applies Apple iOS 26 optical Liquid Glass properties (.liquid-glass-dock / .lg-rim).
  */
 export function LiquidSurface({
   children,
@@ -91,31 +98,12 @@ export function LiquidSurface({
       onTouchStart={handlePointerEnter}
       onTouchEnd={handlePointerLeave}
       onClick={onClick}
-      className={`relative overflow-hidden transition-all duration-300 ${rounded} ${
-        border ? 'lg-rim' : ''
+      className={`relative overflow-hidden transition-colors duration-200 ${rounded} ${
+        border ? 'liquid-glass-dock lg-rim' : 'liquid-glass-dock'
       } ${className}`}
-      style={{
-        background:
-          'linear-gradient(145deg, rgba(28, 30, 38, 0.62) 0%, rgba(12, 13, 18, 0.52) 55%, rgba(20, 22, 30, 0.58) 100%)',
-        backdropFilter:
-          'blur(30px) saturate(200%) brightness(1.07) contrast(1.03)',
-        WebkitBackdropFilter:
-          'blur(30px) saturate(200%) brightness(1.07) contrast(1.03)',
-        boxShadow:
-          'inset 0 1px 1px 0 rgba(255, 255, 255, 0.48), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(255, 255, 255, 0.03), 0 20px 48px rgba(0, 0, 0, 0.72)',
-        ...style,
-      }}
+      style={style}
       {...props}
     >
-      {/* Top optical refraction dome reflection */}
-      <div
-        className="absolute inset-x-3 top-0 h-[1px] pointer-events-none z-10 opacity-70"
-        style={{
-          background:
-            'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.65) 35%, rgba(56,189,248,0.35) 65%, transparent 100%)',
-        }}
-      />
-
       {/* Specular Interactive Cursor/Touch Sheen Layer */}
       {interactiveSheen && (
         <div
@@ -123,7 +111,7 @@ export function LiquidSurface({
           style={{
             opacity: isInteracting ? 1 : 0,
             background:
-              'radial-gradient(280px circle at var(--mouse-x, -200px) var(--mouse-y, -200px), rgba(255, 255, 255, 0.14), rgba(56, 189, 248, 0.04) 40%, transparent 68%)',
+              'radial-gradient(280px circle at var(--mouse-x, -200px) var(--mouse-y, -200px), rgba(255, 255, 255, 0.14), transparent 65%)',
           }}
         />
       )}

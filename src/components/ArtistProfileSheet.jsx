@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   ChevronDown,
   Play,
@@ -12,10 +12,12 @@ import {
   UserPlus,
   Share2,
 } from 'lucide-react';
+import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { SmartArtwork } from './SmartArtwork';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { SHEET_SPRING } from '../utils/motionConfig';
 import { fetchArtistDiscography } from '../services/musicApi';
-import gsap from 'gsap';
 
 export function ArtistProfileSheet({
   isOpen,
@@ -34,7 +36,7 @@ export function ArtistProfileSheet({
   isFollowingArtist,
   onToggleFollowArtist,
 }) {
-  const sheetRef = useRef(null);
+  const dragControls = useDragControls();
   const [tracks, setTracks] = useState([]);
   const [albums, setAlbums] = useState([]);
   const [artistData, setArtistData] = useState(null);
@@ -49,40 +51,6 @@ export function ArtistProfileSheet({
     const nowFollowing = onToggleFollowArtist?.(artistName);
     onShowToast?.(nowFollowing ? `Following ${artistName}` : `Unfollowed ${artistName}`);
   }, [artistName, onShowToast, onToggleFollowArtist]);
-
-  // GSAP Spring Slide-in / Slide-out Animation
-  useEffect(() => {
-    const sheet = sheetRef.current;
-    if (!sheet) return;
-
-    if (isOpen) {
-      sheet.style.display = 'flex';
-      gsap.killTweensOf(sheet);
-      gsap.fromTo(
-        sheet,
-        { y: '100%', opacity: 0.9 },
-        {
-          y: '0%',
-          opacity: 1,
-          duration: 0.44,
-          ease: 'back.out(1.15)',
-          force3D: true,
-        }
-      );
-    } else {
-      gsap.killTweensOf(sheet);
-      gsap.to(sheet, {
-        y: '100%',
-        opacity: 0.9,
-        duration: 0.32,
-        ease: 'power3.in',
-        force3D: true,
-        onComplete: () => {
-          if (sheet) sheet.style.display = 'none';
-        },
-      });
-    }
-  }, [isOpen]);
 
   // Fetch artist top tracks and metadata (clear previous artist immediately so covers/albums never swap)
   useEffect(() => {
@@ -133,52 +101,76 @@ export function ArtistProfileSheet({
   const bannerCover = artistData?.cover || (typeof artist === 'object' ? artist?.cover : '') || (tracks[0]?.cover || '');
 
   return (
-    <div
-      ref={sheetRef}
-      style={{ display: 'none' }}
-      className="absolute inset-0 z-[60] flex flex-col bg-[#050507] text-white select-none overflow-hidden"
-    >
-      {/* Scrollable Container */}
-      <div className="relative w-full h-full overflow-y-auto scrollbar-none pb-36">
-        {/* Large Immersive Hero Banner */}
-        <div className="relative w-full h-[360px] flex flex-col justify-between p-6 overflow-hidden">
-          {/* Background Artwork with Gradient Fade */}
-          <div className="absolute inset-0 z-0">
-            <SmartArtwork
-              src={bannerCover}
-              title={artistName}
-              artist={artistName}
-              isArtist={true}
-              className="w-full h-full object-cover filter brightness-[0.65] saturate-[1.2]"
-            />
-            {/* Ambient Multi-Stop Gradient Overlays */}
-            <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-[#050507]" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/40 to-transparent" />
-          </div>
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="artist-profile-sheet"
+          initial={{ y: '100%' }}
+          animate={{ y: 0 }}
+          exit={{ y: '100%' }}
+          transition={SHEET_SPRING}
+          drag="y"
+          dragListener={false}
+          dragControls={dragControls}
+          dragConstraints={{ top: 0, bottom: 0 }}
+          dragElastic={{ top: 0.05, bottom: 0.45 }}
+          onDragEnd={(_e, info) => {
+            if (info.offset.y > 110 || info.velocity.y > 500) {
+              onClose?.();
+            }
+          }}
+          className="absolute inset-0 z-[60] flex flex-col bg-[#050507] text-white select-none overflow-hidden"
+        >
+          {/* Scrollable Container */}
+          <div className="relative w-full h-full overflow-y-auto scrollbar-none pb-36">
+            {/* Large Immersive Hero Banner */}
+            <div className="relative w-full h-[360px] flex flex-col justify-between p-6 overflow-hidden">
+              {/* Background Artwork with Gradient Fade */}
+              <div className="absolute inset-0 z-0">
+                <SmartArtwork
+                  src={bannerCover}
+                  title={artistName}
+                  artist={artistName}
+                  isArtist={true}
+                  className="w-full h-full object-cover filter brightness-[0.65] saturate-[1.2]"
+                />
+                {/* Ambient Multi-Stop Gradient Overlays */}
+                <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-[#050507]" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/40 to-transparent" />
+              </div>
 
-          {/* Top Navigation Bar */}
-          <div className="relative z-10 flex items-center justify-between pt-2">
-            <button
-              onClick={onClose}
-              className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-xl border border-white/10 flex items-center justify-center text-white/90 hover:text-white hover:bg-black/60 active:scale-95 transition-all shadow-lg cursor-pointer"
-              title="Close artist view"
-            >
-              <ChevronDown className="w-6 h-6" />
-            </button>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  navigator.clipboard?.writeText(window.location.href);
-                  onShowToast?.(`Copied ${artistName} link`);
-                }}
-                className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-xl border border-white/10 flex items-center justify-center text-white/90 hover:text-white hover:bg-black/60 active:scale-95 transition-all shadow-lg cursor-pointer"
-                title="Share Artist"
+              {/* Top Navigation Bar (Swipe-to-Dismiss Drag Handle) */}
+              <div
+                onPointerDown={(e) => dragControls.start(e)}
+                className="relative z-10 flex items-center justify-between pt-2 touch-none cursor-grab active:cursor-grabbing"
               >
-                <Share2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+                <LiquidGlassButton
+                  variant="glass"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={onClose}
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-white"
+                  title="Close artist view"
+                  ariaLabel="Close artist profile"
+                >
+                  <ChevronDown className="w-6 h-6" />
+                </LiquidGlassButton>
+
+                <div className="flex items-center gap-2">
+                  <LiquidGlassButton
+                    variant="glass"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(window.location.href);
+                      onShowToast?.(`Copied ${artistName} link`);
+                    }}
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-white"
+                    title="Share Artist"
+                    ariaLabel="Share artist"
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </LiquidGlassButton>
+                </div>
+              </div>
 
           {/* Artist Typography Title & Verified Badge */}
           <div className="relative z-10 flex flex-col gap-1.5 pb-2">
@@ -437,7 +429,9 @@ export function ArtistProfileSheet({
           </div>
         )}
       </div>
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

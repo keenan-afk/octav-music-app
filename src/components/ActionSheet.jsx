@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion, useDragControls } from 'motion/react';
 import {
   Heart,
   ListPlus,
@@ -14,8 +15,9 @@ import {
   User,
 } from 'lucide-react';
 import { LiquidSurface } from './LiquidGlassFilter';
+import { LiquidGlassButton } from './LiquidGlassButton';
 import { SmartArtwork } from './SmartArtwork';
-import gsap from 'gsap';
+import { SHEET_SPRING } from '../utils/motionConfig';
 
 /**
  * iOS 26 Liquid Glass Action Sheet
@@ -45,50 +47,20 @@ export function ActionSheet({
   onChangePlaybackSpeed,
   onShowToast,
 }) {
-  const sheetRef = useRef(null);
+  const dragControls = useDragControls();
   const [activeView, setActiveView] = useState('main'); // 'main' | 'playlists' | 'sleepTimer' | 'speed'
 
   useEffect(() => {
-    const sheet = sheetRef.current;
-    if (!sheet) return;
     let active = true;
-
     if (isOpen) {
       queueMicrotask(() => {
         if (active) setActiveView('main');
-      });
-      sheet.style.display = 'flex';
-      gsap.killTweensOf(sheet);
-      gsap.fromTo(
-        sheet,
-        { y: '100%', opacity: 0.9 },
-        {
-          y: '0%',
-          opacity: 1,
-          duration: 0.45,
-          ease: 'back.out(1.15)',
-          force3D: true,
-        }
-      );
-    } else {
-      gsap.killTweensOf(sheet);
-      gsap.to(sheet, {
-        y: '100%',
-        opacity: 0.9,
-        duration: 0.32,
-        ease: 'power3.in',
-        force3D: true,
-        onComplete: () => {
-          if (sheet) sheet.style.display = 'none';
-        },
       });
     }
     return () => {
       active = false;
     };
   }, [isOpen]);
-
-  if (!track) return null;
 
   const handleShare = async () => {
     const shareText = `🎵 Listening to "${track.title}" by ${track.artist} on Octav`;
@@ -157,63 +129,78 @@ export function ActionSheet({
   ];
 
   return (
-    <div
-      ref={sheetRef}
-      className="absolute inset-0 z-50 flex flex-col justify-end select-none pointer-events-auto"
-      style={{
-        transform: 'translateY(100%)',
-        display: 'none',
-      }}
-    >
-      {/* Backdrop Dimmer */}
-      <div
-        onClick={onClose}
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm -z-10 cursor-pointer animate-in fade-in"
-      />
-
-      <LiquidSurface
-        className="w-full rounded-t-[32px] p-5 pb-8 max-h-[85vh] overflow-y-auto scrollbar-none border-t border-white/[0.14]"
-        style={{
-          background:
-            'linear-gradient(145deg, rgba(24, 24, 32, 0.94) 0%, rgba(12, 12, 18, 0.9) 100%)',
-          backdropFilter: 'blur(32px) saturate(190%) brightness(1.05)',
-          boxShadow:
-            'inset 0 1px 1px 0 rgba(255, 255, 255, 0.5), 0 -15px 45px rgba(0, 0, 0, 0.9)',
-        }}
-      >
-        {/* Pull-down pill */}
-        <div
-          onClick={onClose}
-          className="w-full flex justify-center -mt-2 pb-3 cursor-pointer active:opacity-60"
-        >
-          <div className="w-10 h-1 bg-white/30 rounded-full" />
-        </div>
-
-        {/* Selected Track Preview Header */}
-        <div className="flex items-center gap-3.5 pb-4 mb-3 border-b border-white/[0.08]">
-          <SmartArtwork
-            src={track?.cover}
-            title={track?.title}
-            artist={track?.artist}
-            className="w-12 h-12 rounded-xl flex-shrink-0 shadow-md border border-white/[0.1]"
+    <AnimatePresence>
+      {isOpen && track && (
+        <div className="absolute inset-0 z-50 flex flex-col justify-end select-none pointer-events-auto">
+          {/* Backdrop Dimmer */}
+          <motion.div
+            key="actionsheet-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            onClick={onClose}
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm -z-10 cursor-pointer"
           />
 
-          <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-extrabold text-white truncate leading-tight">
-              {track?.title}
-            </h3>
-            <p className="text-xs text-white/60 truncate font-semibold mt-0.5">
-              {track?.artist}
-            </p>
-          </div>
-
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/70 hover:text-white cursor-pointer"
+          <motion.div
+            key="actionsheet-panel"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={SHEET_SPRING}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.05, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 110 || info.velocity.y > 500) {
+                onClose?.();
+              }
+            }}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            <LiquidSurface className="w-full rounded-t-[32px] p-5 pb-8 max-h-[85vh] overflow-y-auto scrollbar-none">
+              {/* Pull-down pill (Drag to dismiss) */}
+              <div
+                onPointerDown={(e) => dragControls.start(e)}
+                onClick={onClose}
+                className="w-full flex justify-center -mt-2 pb-3 cursor-grab active:cursor-grabbing touch-none"
+              >
+                <div className="w-10 h-1 bg-white/30 rounded-full" />
+              </div>
+
+              {/* Selected Track Preview Header (Draggable to dismiss) */}
+              <div
+                onPointerDown={(e) => dragControls.start(e)}
+                className="flex items-center gap-3.5 pb-4 mb-3 border-b border-white/[0.08] touch-none"
+              >
+                <SmartArtwork
+                  src={track?.cover}
+                  title={track?.title}
+                  artist={track?.artist}
+                  className="w-12 h-12 rounded-xl flex-shrink-0 shadow-md border border-white/[0.1]"
+                />
+
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-extrabold text-white truncate leading-tight">
+                    {track?.title}
+                  </h3>
+                  <p className="text-xs text-white/60 truncate font-semibold mt-0.5">
+                    {track?.artist}
+                  </p>
+                </div>
+
+                <LiquidGlassButton
+                  variant="glass"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-full"
+                  ariaLabel="Close menu"
+                >
+                  <X className="w-4 h-4 text-white/85" />
+                </LiquidGlassButton>
+              </div>
 
         {/* VIEW: Main Action Sheet Menu */}
         {activeView === 'main' && (
@@ -485,8 +472,11 @@ export function ActionSheet({
             </div>
           </div>
         )}
-      </LiquidSurface>
-    </div>
+            </LiquidSurface>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }
 

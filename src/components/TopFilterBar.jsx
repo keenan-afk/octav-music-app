@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/useAuth';
+import { LiquidGlassButton } from './LiquidGlassButton';
 
 /**
  * Sticky Liquid Top Filter Bar
@@ -69,17 +70,14 @@ export function TopFilterBar({
           {filters.map((filter) => {
             const isActive = activeFilter === filter;
             return (
-              <button
+              <LiquidGlassButton
                 key={filter}
+                variant={isActive ? 'emerald' : 'pill'}
                 onClick={() => onSelectFilter(filter)}
-                className={`relative px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap flex-shrink-0 transition-all duration-300 active:scale-95 cursor-pointer ${
-                  isActive
-                    ? 'lg-glass-btn-emerald text-black font-extrabold'
-                    : 'lg-glass-pill text-white/85 hover:text-white font-semibold'
-                }`}
+                className="px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap flex-shrink-0"
               >
-                <span className="relative z-10">{filter}</span>
-              </button>
+                {filter}
+              </LiquidGlassButton>
             );
           })}
         </div>
@@ -88,16 +86,17 @@ export function TopFilterBar({
       {/* Right: Region Switcher */}
       <div className="flex items-center gap-2 flex-shrink-0">
         {/* Region Switcher Pill */}
-        <button
+        <LiquidGlassButton
+          variant="pill"
           onClick={onToggleRegion}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full lg-glass-pill active:scale-95 transition-all cursor-pointer group"
+          className="px-3 py-1.5 rounded-full group"
           title={`Switch catalog region (Current: ${region === 'ID' ? 'Indonesia' : 'Global'})`}
         >
           <span className="text-[11px] font-black text-white tracking-wide">
             {region === 'ID' ? '🇮🇩 ID' : '🌐 Global'}
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#1ed760] shadow-[0_0_8px_#1ed760] group-hover:scale-125 transition-transform" />
-        </button>
+          <span className="w-1.5 h-1.5 rounded-full bg-[#1ED760]" />
+        </LiquidGlassButton>
       </div>
     </div>
   );

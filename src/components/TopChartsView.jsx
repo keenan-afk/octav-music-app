@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
 import { Play, Pause, MoreVertical, Flame, TrendingUp, Heart } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { LIQUID_SPRING } from '../utils/motionConfig';
 import { fetchTopCharts } from '../services/musicApi';
 
 /**
@@ -25,9 +28,6 @@ export function TopChartsView({
   const [chartMode, setChartMode] = useState(() => (region === 'US' ? 'global' : 'local')); // 'local' (ID) | 'global' (US)
   const [tracks, setTracks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const segTrackRef = React.useRef(null);
-  const segDragRef = React.useRef({ active: false, startX: 0, moved: false });
-  const [segDragPct, setSegDragPct] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -81,90 +81,46 @@ export function TopChartsView({
             <h1 className="text-xl font-black tracking-tight text-white">Top Charts</h1>
           </div>
 
-          <button
+          <LiquidGlassButton
+            variant="emerald"
             onClick={handlePlayChart}
             disabled={tracks.length === 0}
-            className="py-1.5 px-4 rounded-full lg-glass-btn-emerald text-black text-xs font-extrabold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+            className="py-1.5 px-4 rounded-full text-xs"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Play Chart</span>
-          </button>
+          </LiquidGlassButton>
         </div>
 
-        {/* Liquid Glass Segmented Switcher (Draggable Sliding Lens Pill) */}
-        <div
-          ref={segTrackRef}
-          onPointerDown={(e) => {
-            segDragRef.current = { active: true, startX: e.clientX, moved: false };
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } catch {}
-          }}
-          onPointerMove={(e) => {
-            if (!segDragRef.current.active || !segTrackRef.current) return;
-            if (Math.abs(e.clientX - segDragRef.current.startX) > 8) {
-              segDragRef.current.moved = true;
-            }
-            if (segDragRef.current.moved) {
-              const rect = segTrackRef.current.getBoundingClientRect();
-              const halfW = rect.width / 2;
-              const pct = Math.min(100, Math.max(0, ((e.clientX - rect.left - halfW / 2) / Math.max(1, halfW)) * 100));
-              setSegDragPct(pct);
-            }
-          }}
-          onPointerUp={(e) => {
-            if (!segDragRef.current.active) return;
-            const moved = segDragRef.current.moved;
-            segDragRef.current.active = false;
-            try {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            } catch {}
-            if (moved && segTrackRef.current) {
-              const rect = segTrackRef.current.getBoundingClientRect();
-              setChartMode(e.clientX - rect.left >= rect.width / 2 ? 'global' : 'local');
-            }
-            setSegDragPct(null);
-          }}
-          onPointerCancel={() => {
-            segDragRef.current.active = false;
-            setSegDragPct(null);
-          }}
-          className="relative grid grid-cols-2 p-1 rounded-full lg-rim overflow-hidden touch-none select-none"
-          style={{
-            background: 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.05) 100%)',
-            backdropFilter: 'blur(20px) saturate(190%)',
-          }}
-        >
-          <div
-            className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full lg-glass-lens pointer-events-none ${
-              segDragPct !== null
-                ? 'lg-glass-lens-active scale-y-105'
-                : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
-            }`}
-            style={{
-              transform: `translateX(${segDragPct !== null ? segDragPct : chartMode === 'global' ? 100 : 0}%)`,
-            }}
-          />
-          <button
-            onClick={() => {
-              if (!segDragRef.current.moved) setChartMode('local');
-            }}
-            className={`relative z-10 py-1.5 px-3 rounded-full text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-              chartMode === 'local' ? 'text-white' : 'text-white/55 hover:text-white'
-            }`}
-          >
-            <span>🇮🇩 Indonesia Top 50</span>
-          </button>
-          <button
-            onClick={() => {
-              if (!segDragRef.current.moved) setChartMode('global');
-            }}
-            className={`relative z-10 py-1.5 px-3 rounded-full text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-              chartMode === 'global' ? 'text-white' : 'text-white/55 hover:text-white'
-            }`}
-          >
-            <span>🌍 Global Top 50</span>
-          </button>
+        {/* Liquid Glass Segmented Switcher (layoutId elastic glass pill) */}
+        <div className="liquid-glass-dock grid grid-cols-2 p-1 rounded-full">
+          {[
+            { id: 'local', label: '🇮🇩 Indonesia Top 50' },
+            { id: 'global', label: '🌍 Global Top 50' },
+          ].map((mode) => {
+            const isActive = chartMode === mode.id;
+            return (
+              <motion.button
+                key={mode.id}
+                type="button"
+                onClick={() => setChartMode(mode.id)}
+                whileTap={{ scale: 0.94 }}
+                transition={LIQUID_SPRING}
+                className={`isolate relative py-1.5 px-3 rounded-full text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                  isActive ? 'text-white' : 'text-white/55 hover:text-white'
+                }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="octav-charts-seg-glass"
+                    transition={LIQUID_SPRING}
+                    className="liquid-glass-pill absolute inset-0 rounded-full -z-10"
+                  />
+                )}
+                <span>{mode.label}</span>
+              </motion.button>
+            );
+          })}
         </div>
       </div>
 

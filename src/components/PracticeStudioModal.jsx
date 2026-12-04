@@ -11,6 +11,9 @@ import {
   Minus,
   Plus,
 } from 'lucide-react';
+import { motion, AnimatePresence, useDragControls } from 'motion/react';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { SHEET_SPRING } from '../utils/motionConfig';
 
 const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const NOTES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -365,50 +368,76 @@ export function PracticeStudioModal({
     return `${transpose} Semitones`;
   }, [transpose, trackInfo.tuning]);
 
-  if (!isOpen) return null;
+  const dragControls = useDragControls();
 
   return (
-    <div className="absolute inset-0 z-50 flex items-end justify-center pointer-events-auto select-none">
-      {/* Dimmed backdrop */}
-      <div
-        onClick={onClose}
-        className="absolute inset-0 bg-black/60 backdrop-blur-md transition-opacity"
-      />
-
-      {/* Floating Bottom Liquid Glass Sheet */}
-      <div
-        className="relative w-full max-w-[430px] max-h-[88vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 lg-rim shadow-[0_-20px_50px_rgba(0,0,0,0.85)] flex flex-col gap-4"
-        style={{
-          background: 'linear-gradient(160deg, rgba(26, 28, 36, 0.92) 0%, rgba(10, 11, 16, 0.96) 100%)',
-          backdropFilter: 'blur(34px) saturate(205%) brightness(1.06)',
-        }}
-      >
-        {/* Grab Handle */}
-        <div className="w-10 h-1 bg-white/25 rounded-full mx-auto -mt-2 mb-1" />
-
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl lg-glass-pill flex items-center justify-center text-[#1ed760]">
-              <Zap className="w-5 h-5 fill-current" />
-            </div>
-            <div>
-              <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
-                <span>Musician Practice Studio</span>
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-[#1ed760]/20 text-[#1ed760] border border-[#1ed760]/30">
-                  PRO
-                </span>
-              </h2>
-              <p className="text-xs text-white/50">Guitar Chords • A-B Looper • Speed & Stem</p>
-            </div>
-          </div>
-          <button
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="practice-studio-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="absolute inset-0 z-50 flex items-end justify-center pointer-events-auto select-none"
+        >
+          {/* Dimmed backdrop */}
+          <div
             onClick={onClose}
-            className="w-8 h-8 rounded-full lg-glass-btn active:scale-90 flex items-center justify-center transition-all cursor-pointer"
+            className="absolute inset-0 bg-black/60 backdrop-blur-md"
+          />
+
+          {/* Floating Bottom Liquid Glass Sheet */}
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={SHEET_SPRING}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0.05, bottom: 0.45 }}
+            onDragEnd={(_e, info) => {
+              if (info.offset.y > 110 || info.velocity.y > 500) {
+                onClose?.();
+              }
+            }}
+            className="relative w-full max-w-[430px] max-h-[88vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 liquid-glass-dock lg-rim flex flex-col gap-4"
           >
-            <X className="w-4 h-4 text-white/85" />
-          </button>
-        </div>
+            {/* Grab Handle & Header (Drag Trigger) */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="touch-none cursor-grab active:cursor-grabbing -mx-6 -mt-6 px-6 pt-4 pb-2"
+            >
+              <div className="w-10 h-1 bg-white/25 rounded-full mx-auto mb-3" />
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl liquid-glass-pill flex items-center justify-center text-[#1ed760]">
+                    <Zap className="w-5 h-5 fill-current" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
+                      <span>Musician Practice Studio</span>
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-[#1ed760]/20 text-[#1ed760] border border-[#1ed760]/30">
+                        PRO
+                      </span>
+                    </h2>
+                    <p className="text-xs text-white/50">Guitar Chords • A-B Looper • Speed & Stem</p>
+                  </div>
+                </div>
+                <LiquidGlassButton
+                  variant="glass"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-full flex items-center justify-center"
+                  ariaLabel="Close practice studio"
+                >
+                  <X className="w-4 h-4 text-white/90" />
+                </LiquidGlassButton>
+              </div>
+            </div>
 
         {/* SECTION 1: GUITAR CHORDS, KEY/BPM & TRANSPOSE */}
         <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col gap-3">
@@ -576,17 +605,16 @@ export function PracticeStudioModal({
             {speedOptions.map((speed) => {
               const active = Math.abs(playbackSpeed - speed) < 0.01;
               return (
-                <button
+                <LiquidGlassButton
                   key={speed}
+                  variant={active ? 'emerald' : 'pill'}
                   onClick={() => onSetPlaybackSpeed(speed)}
-                  className={`py-2 rounded-full text-xs font-bold transition-all active:scale-95 cursor-pointer ${
-                    active
-                      ? 'lg-glass-btn-emerald text-black'
-                      : 'lg-glass-pill text-white/75 hover:text-white'
+                  className={`py-2 rounded-full text-xs font-bold ${
+                    active ? 'text-black' : 'text-white/80'
                   }`}
                 >
                   {speed}x
-                </button>
+                </LiquidGlassButton>
               );
             })}
           </div>
@@ -655,8 +683,10 @@ export function PracticeStudioModal({
             <span className="text-[10px] text-[#1ed760] font-bold">Adjust dB →</span>
           </button>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

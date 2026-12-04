@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Heart,
@@ -16,12 +16,14 @@ import {
   LogIn,
   Camera,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { SmartArtwork } from './SmartArtwork';
 import { OctavLogo } from './OctavLogo';
 import { AvatarUploadModal } from './AvatarUploadModal';
 import { StatsModal } from './StatsModal';
+import { LiquidGlassButton } from './LiquidGlassButton';
+import { SHEET_SPRING } from '../utils/motionConfig';
 import { useAuth } from '../context/useAuth';
-import gsap from 'gsap';
 
 const STORAGE_KEY_USER_NAME = 'octav_user_name';
 const STORAGE_KEY_AUDIO_QUALITY = 'octav_audio_quality';
@@ -43,9 +45,6 @@ export function ProfileDrawer({
   onOpenRecap,
 }) {
   const { user, isAuthenticated, signOut, openAuthModal, updateProfile, effectiveAvatar } = useAuth();
-
-  const drawerRef = useRef(null);
-  const backdropRef = useRef(null);
 
   const [userName, setUserName] = useState(() => {
     return user?.displayName || localStorage.getItem(STORAGE_KEY_USER_NAME) || 'Guest Listener';
@@ -96,47 +95,9 @@ export function ProfileDrawer({
 
   const [activeSubView, setActiveSubView] = useState('main'); // 'main' | 'history' | 'quality'
 
-  // GSAP slide in/out from left
   useEffect(() => {
-    const drawer = drawerRef.current;
-    const backdrop = backdropRef.current;
-    if (!drawer) return;
-
     if (isOpen) {
       queueMicrotask(() => setActiveSubView('main'));
-      drawer.style.display = 'flex';
-      if (backdrop) backdrop.style.display = 'block';
-
-      gsap.killTweensOf([drawer, backdrop]);
-      gsap.fromTo(
-        drawer,
-        { x: '-100%', opacity: 0.95 },
-        { x: '0%', opacity: 1, duration: 0.38, ease: 'power3.out', force3D: true }
-      );
-      if (backdrop) {
-        gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.3 });
-      }
-    } else {
-      gsap.killTweensOf([drawer, backdrop]);
-      gsap.to(drawer, {
-        x: '-100%',
-        opacity: 0.95,
-        duration: 0.28,
-        ease: 'power3.in',
-        force3D: true,
-        onComplete: () => {
-          if (drawer) drawer.style.display = 'none';
-        },
-      });
-      if (backdrop) {
-        gsap.to(backdrop, {
-          opacity: 0,
-          duration: 0.25,
-          onComplete: () => {
-            if (backdrop) backdrop.style.display = 'none';
-          },
-        });
-      }
     }
   }, [isOpen]);
 
@@ -184,8 +145,6 @@ export function ProfileDrawer({
     }
   };
 
-  if (!isOpen) return null;
-
   const currentAvatar =
     user?.avatar ||
     effectiveAvatar ||
@@ -193,42 +152,45 @@ export function ProfileDrawer({
     '';
 
   return (
-    <div className="absolute inset-0 z-50 flex pointer-events-auto select-none overflow-hidden">
-      {/* Dimmed backdrop with blur confined inside mobile viewport */}
-      <div
-        ref={backdropRef}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm -z-10 cursor-pointer"
-        style={{ display: 'none' }}
-      />
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="profile-drawer-overlay"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="absolute inset-0 z-50 flex pointer-events-auto select-none overflow-hidden"
+        >
+          {/* Dimmed backdrop */}
+          <div
+            onClick={onClose}
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm -z-10 cursor-pointer"
+          />
 
-      {/* Drawer Panel: w-[84%] max-w-[330px] */}
-      <div
-        ref={drawerRef}
-        className="relative z-10 w-[84%] max-w-[330px] h-full flex flex-col overflow-hidden border-r border-white/[0.12] shadow-2xl"
-        style={{
-          display: 'none',
-          transform: 'translateX(-100%)',
-          background:
-            'linear-gradient(145deg, rgba(20, 20, 26, 0.98) 0%, rgba(10, 10, 14, 0.96) 100%)',
-          backdropFilter: 'blur(32px) saturate(190%) brightness(1.05)',
-          boxShadow:
-            'inset 0 1px 1px 0 rgba(255, 255, 255, 0.4), 15px 0 50px rgba(0, 0, 0, 0.95)',
-        }}
-      >
-        {/* Top Drawer Header with User Avatar & Brand */}
-        <div className="p-5 pb-4 border-b border-white/[0.08]">
-          {/* Top Brand & Close Bar */}
-          <div className="flex items-center justify-between mb-4">
-            <OctavLogo size={18} showWordmark={true} />
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/70 hover:text-white transition-colors cursor-pointer"
-              title="Close drawer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          {/* Drawer Panel: w-[84%] max-w-[330px] */}
+          <motion.div
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={SHEET_SPRING}
+            className="relative z-10 w-[84%] max-w-[330px] h-full flex flex-col overflow-hidden liquid-glass-dock border-r border-white/[0.12]"
+          >
+            {/* Top Drawer Header with User Avatar & Brand */}
+            <div className="p-5 pb-4 border-b border-white/[0.08]">
+              {/* Top Brand & Close Bar */}
+              <div className="flex items-center justify-between mb-4">
+                <OctavLogo size={18} showWordmark={true} />
+                <LiquidGlassButton
+                  variant="glass"
+                  onClick={onClose}
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-white/80"
+                  title="Close drawer"
+                  ariaLabel="Close profile drawer"
+                >
+                  <X className="w-4 h-4" />
+                </LiquidGlassButton>
+              </div>
 
           <div className="flex items-start justify-between mb-3.5">
             {/* User Profile Avatar with Presence Ring & Camera Edit Overlay */}
@@ -650,32 +612,34 @@ export function ProfileDrawer({
             </p>
           </div>
         </div>
-      </div>
+          </motion.div>
 
-      {/* Change Profile Picture Modal */}
-      <AvatarUploadModal
-        isOpen={isAvatarModalOpen}
-        onClose={() => setIsAvatarModalOpen(false)}
-        currentAvatar={currentAvatar}
-        onSaveAvatar={(newAvatarUrl) => {
-          setImgError(false);
-          updateProfile({ avatar: newAvatarUrl });
-        }}
-        onShowToast={onShowToast}
-      />
+          {/* Change Profile Picture Modal */}
+          <AvatarUploadModal
+            isOpen={isAvatarModalOpen}
+            onClose={() => setIsAvatarModalOpen(false)}
+            currentAvatar={currentAvatar}
+            onSaveAvatar={(newAvatarUrl) => {
+              setImgError(false);
+              updateProfile({ avatar: newAvatarUrl });
+            }}
+            onShowToast={onShowToast}
+          />
 
-      {/* Octav Rewind Listening Stats & Story Card Modal */}
-      <StatsModal
-        isOpen={isStatsModalOpen}
-        onClose={() => setIsStatsModalOpen(false)}
-        onShowToast={onShowToast}
-        onSelectTrack={(track) => {
-          onSelectTrack?.(track);
-          setIsStatsModalOpen(false);
-          onClose();
-        }}
-      />
-    </div>
+          {/* Octav Rewind Listening Stats & Story Card Modal */}
+          <StatsModal
+            isOpen={isStatsModalOpen}
+            onClose={() => setIsStatsModalOpen(false)}
+            onShowToast={onShowToast}
+            onSelectTrack={(track) => {
+              onSelectTrack?.(track);
+              setIsStatsModalOpen(false);
+              onClose();
+            }}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
