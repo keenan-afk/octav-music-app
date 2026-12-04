@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Lock, Mail, User, Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { OctavLogo } from './OctavLogo';
 import gsap from 'gsap';
 
@@ -28,10 +28,17 @@ export function AuthModal({ onShowToast }) {
 
   // Sync mode with context
   useEffect(() => {
+    let active = true;
     if (authModalMode) {
-      setMode(authModalMode);
-      setErrorMessage('');
+      queueMicrotask(() => {
+        if (!active) return;
+        setMode(authModalMode);
+        setErrorMessage('');
+      });
     }
+    return () => {
+      active = false;
+    };
   }, [authModalMode]);
 
   // GSAP tab indicator animation

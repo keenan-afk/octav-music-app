@@ -10,7 +10,6 @@ import {
   MoreVertical,
   CheckCircle2,
   ChevronRight,
-  Globe,
 } from 'lucide-react';
 import { MOCK_GENRES } from '../data/mockTracks';
 import { LiquidSurface } from './LiquidGlassFilter';
@@ -46,24 +45,19 @@ export function SearchView({
   const [topArtist, setTopArtist] = useState(null);
   const [trendingTracks, setTrendingTracks] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [isLoadingTrending, setIsLoadingTrending] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
 
   // Fetch real trending tracks whenever region changes
   useEffect(() => {
     let isMounted = true;
-    setIsLoadingTrending(true);
 
     fetchTrendingTracks(region)
       .then((data) => {
         if (isMounted) {
           setTrendingTracks(data);
-          setIsLoadingTrending(false);
         }
       })
-      .catch(() => {
-        if (isMounted) setIsLoadingTrending(false);
-      });
+      .catch(() => {});
 
     return () => {
       isMounted = false;
@@ -81,17 +75,25 @@ export function SearchView({
 
   // Execute search when debouncedQuery or region changes
   useEffect(() => {
+    let isMounted = true;
     if (!debouncedQuery) {
-      setResults([]);
-      setTopArtist(null);
-      setIsSearching(false);
-      setHasSearched(false);
-      return;
+      queueMicrotask(() => {
+        if (!isMounted) return;
+        setResults([]);
+        setTopArtist(null);
+        setIsSearching(false);
+        setHasSearched(false);
+      });
+      return () => {
+        isMounted = false;
+      };
     }
 
-    let isMounted = true;
-    setIsSearching(true);
-    setHasSearched(true);
+    queueMicrotask(() => {
+      if (!isMounted) return;
+      setIsSearching(true);
+      setHasSearched(true);
+    });
 
     searchMusic(debouncedQuery, region)
       .then((data) => {

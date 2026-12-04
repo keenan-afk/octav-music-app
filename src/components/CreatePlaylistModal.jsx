@@ -10,9 +10,13 @@ export function CreatePlaylistModal({ isOpen, onClose, onCreate }) {
   const modalRef = useRef(null);
 
   useEffect(() => {
+    let active = true;
     if (isOpen) {
-      setTitle('');
-      setDescription('');
+      queueMicrotask(() => {
+        if (!active) return;
+        setTitle('');
+        setDescription('');
+      });
       setTimeout(() => inputRef.current?.focus(), 100);
 
       if (modalRef.current) {
@@ -23,6 +27,9 @@ export function CreatePlaylistModal({ isOpen, onClose, onCreate }) {
         );
       }
     }
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;

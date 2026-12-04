@@ -25,19 +25,35 @@ const STORAGE_KEY_RECENT = 'octav_recent_tracks';
 const STORAGE_KEY_CROSSFADE = 'octav_crossfade';
 const LEGACY_STORAGE_KEY_LIKED = 'spotify_liquid_liked_tracks';
 const LEGACY_STORAGE_KEY_RECENT = 'spotify_liquid_recent_tracks';
-const LEGACY_STORAGE_KEY_CROSSFADE = 'spotify_liquid_crossfade';
 
 export function useAudioController(user = null, region = 'ID') {
-  const getLikedKey = () => (user?.id ? `octav_user_${user.id}_liked_tracks` : STORAGE_KEY_LIKED);
-  const getLegacyLikedKey = () => (user?.id ? `vetra_user_${user.id}_liked_tracks` : LEGACY_STORAGE_KEY_LIKED);
-  const getRecentKey = () => (user?.id ? `octav_user_${user.id}_recent_tracks` : STORAGE_KEY_RECENT);
-  const getLegacyRecentKey = () => (user?.id ? `vetra_user_${user.id}_recent_tracks` : LEGACY_STORAGE_KEY_RECENT);
+  const userId = user?.id || null;
+  const isSupabaseUser = Boolean(user?.isSupabase);
+  const cloudLikedInitial = user?.cloudLibrary?.likedTracks || null;
+  const cloudStatsInitial = user?.cloudLibrary?.listeningStats || null;
+
+  const getLikedKey = useCallback(
+    () => (userId ? `octav_user_${userId}_liked_tracks` : STORAGE_KEY_LIKED),
+    [userId]
+  );
+  const getLegacyLikedKey = useCallback(
+    () => (userId ? `vetra_user_${userId}_liked_tracks` : LEGACY_STORAGE_KEY_LIKED),
+    [userId]
+  );
+  const getRecentKey = useCallback(
+    () => (userId ? `octav_user_${userId}_recent_tracks` : STORAGE_KEY_RECENT),
+    [userId]
+  );
+  const getLegacyRecentKey = useCallback(
+    () => (userId ? `vetra_user_${userId}_recent_tracks` : LEGACY_STORAGE_KEY_RECENT),
+    [userId]
+  );
 
   // Load saved liked tracks - strictly empty for brand new guests
   const [likedTracks, setLikedTracks] = useState(() => {
     try {
-      const key = user?.id ? `octav_user_${user.id}_liked_tracks` : STORAGE_KEY_LIKED;
-      const legacyKey = user?.id ? `vetra_user_${user.id}_liked_tracks` : LEGACY_STORAGE_KEY_LIKED;
+      const key = userId ? `octav_user_${userId}_liked_tracks` : STORAGE_KEY_LIKED;
+      const legacyKey = userId ? `vetra_user_${userId}_liked_tracks` : LEGACY_STORAGE_KEY_LIKED;
       const saved = localStorage.getItem(key) || localStorage.getItem(legacyKey);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -52,8 +68,8 @@ export function useAudioController(user = null, region = 'ID') {
   // Load saved recently played - strictly empty for brand new guests
   const [recentlyPlayed, setRecentlyPlayed] = useState(() => {
     try {
-      const key = user?.id ? `octav_user_${user.id}_recent_tracks` : STORAGE_KEY_RECENT;
-      const legacyKey = user?.id ? `vetra_user_${user.id}_recent_tracks` : LEGACY_STORAGE_KEY_RECENT;
+      const key = userId ? `octav_user_${userId}_recent_tracks` : STORAGE_KEY_RECENT;
+      const legacyKey = userId ? `vetra_user_${userId}_recent_tracks` : LEGACY_STORAGE_KEY_RECENT;
       const saved = localStorage.getItem(key) || localStorage.getItem(legacyKey);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -83,30 +99,38 @@ export function useAudioController(user = null, region = 'ID') {
         const parsed = JSON.parse(savedLiked);
         if (Array.isArray(parsed)) {
           localLiked = parsed;
-          setLikedTracks(localLiked);
+          queueMicrotask(() => {
+            if (!isCancelled) setLikedTracks(localLiked);
+          });
         }
-      } else if (!user) {
-        setLikedTracks([]);
+      } else if (!userId) {
+        queueMicrotask(() => {
+          if (!isCancelled) setLikedTracks([]);
+        });
       }
 
       const savedRecent = localStorage.getItem(rKey) || localStorage.getItem(legRKey);
       if (savedRecent) {
         const parsed = JSON.parse(savedRecent);
-        if (Array.isArray(parsed)) setRecentlyPlayed(parsed);
+        if (Array.isArray(parsed)) {
+          queueMicrotask(() => {
+            if (!isCancelled) setRecentlyPlayed(parsed);
+          });
+        }
       }
-    } catch (e) { }
+    } catch {}
 
     // Cloud hydration for liked tracks & listening stats across devices
     async function hydrateLikedFromCloud() {
-      if (!user?.id) {
+      if (!userId) {
         isLikedHydratedRef.current = true;
         return;
       }
 
       try {
-        let cloudLiked = user.cloudLibrary?.likedTracks || null;
-        let cloudStats = user.cloudLibrary?.listeningStats || null;
-        if (user.isSupabase) {
+        let cloudLiked = cloudLikedInitial;
+        let cloudStats = cloudStatsInitial;
+        if (isSupabaseUser) {
           const cloudData = await fetchUserDataFromCloud();
           if (cloudData?.likedTracks) {
             cloudLiked = cloudData.likedTracks;
@@ -116,7 +140,7 @@ export function useAudioController(user = null, region = 'ID') {
           }
         }
         if (!isCancelled && cloudStats) {
-          hydrateStatsFromCloud(user.id, cloudStats);
+          hydrateStatsFromCloud(userId, cloudStats);
         }
 
         if (isCancelled) return;
@@ -147,7 +171,16 @@ export function useAudioController(user = null, region = 'ID') {
     return () => {
       isCancelled = true;
     };
-  }, [user?.id]);
+  }, [
+    userId,
+    isSupabaseUser,
+    cloudLikedInitial,
+    cloudStatsInitial,
+    getLikedKey,
+    getLegacyLikedKey,
+    getRecentKey,
+    getLegacyRecentKey,
+  ]);
 
   const [currentTrack, setCurrentTrack] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -183,7 +216,9 @@ export function useAudioController(user = null, region = 'ID') {
   const prefetchAudioRef = useRef(null);
   const activeBlobUrlRef = useRef(null);
   const userRef = useRef(user);
-  userRef.current = user;
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
   const listeningTrackerRef = useRef({
     track: null,
     lastAudioTime: 0,
@@ -192,7 +227,9 @@ export function useAudioController(user = null, region = 'ID') {
     playCounted: false,
   });
   const loopRef = useRef({ loopA, loopB, isLooping });
-  loopRef.current = { loopA, loopB, isLooping };
+  useEffect(() => {
+    loopRef.current = { loopA, loopB, isLooping };
+  }, [loopA, loopB, isLooping]);
 
   const flushListeningStats = useCallback(() => {
     const tracker = listeningTrackerRef.current;
@@ -216,13 +253,13 @@ export function useAudioController(user = null, region = 'ID') {
     try {
       const key = getLikedKey();
       localStorage.setItem(key, JSON.stringify(likedTracks));
-      if (isLikedHydratedRef.current && user?.id && user?.isSupabase) {
+      if (isLikedHydratedRef.current && userId && isSupabaseUser) {
         syncUserDataToCloud({ likedTracks });
       }
     } catch (e) {
       console.warn('Failed to persist liked tracks:', e);
     }
-  }, [likedTracks, user?.id, user?.isSupabase]);
+  }, [likedTracks, userId, isSupabaseUser, getLikedKey]);
 
   // Sync recently played to localStorage
   useEffect(() => {
@@ -232,7 +269,7 @@ export function useAudioController(user = null, region = 'ID') {
     } catch (e) {
       console.warn('Failed to persist recent tracks:', e);
     }
-  }, [recentlyPlayed, user?.id]);
+  }, [recentlyPlayed, getRecentKey]);
 
   // Sync crossfade to localStorage
   const setCrossfadeDuration = useCallback((val) => {
@@ -363,15 +400,15 @@ export function useAudioController(user = null, region = 'ID') {
         })
         .catch(() => { });
     });
-  }, [currentTrack?.id, playlistQueue.length, isShuffle]);
+  }, [currentTrack, playlistQueue, isShuffle]);
 
   // Initialize HTML5 Audio Element
   useEffect(() => {
     const audio = new Audio();
     audio.crossOrigin = 'anonymous';
     audio.preload = 'auto';
-    audio.volume = volume;
-    audio.playbackRate = playbackSpeed;
+    audio.volume = volumeRef.current;
+    audio.playbackRate = playbackSpeedRef.current;
 
     // Pitch Locking on HTML5 Audio Element
     audio.preservesPitch = true;
@@ -407,7 +444,7 @@ export function useAudioController(user = null, region = 'ID') {
             playbackRate: audio.playbackRate || 1.0,
             position: Math.min(Math.max(0, audio.currentTime || 0), audio.duration),
           });
-        } catch (e) { }
+        } catch {}
       }
     };
 
@@ -593,7 +630,7 @@ export function useAudioController(user = null, region = 'ID') {
       audio.removeEventListener('error', handleError);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [flushListeningStats]);
 
   // Play / Pause Toggle
   const togglePlayPause = useCallback(() => {
@@ -634,7 +671,6 @@ export function useAudioController(user = null, region = 'ID') {
         });
     }
   }, [isPlaying, currentTrack]);
-  togglePlayPauseRef.current = togglePlayPause;
 
   // Compute session blacklist: current track + last 40 played tracks FIFO + all tracks sitting in queue
   const getSessionPlayedKeys = useCallback(() => {
@@ -997,9 +1033,8 @@ export function useAudioController(user = null, region = 'ID') {
         setIsLoading(false);
       }
     },
-    [playbackSpeed, volume, playlistQueue, user?.id, triggerAutoQueue, crossfadeDuration, togglePlayPause, currentTrack]
+    [playlistQueue, triggerAutoQueue, togglePlayPause, currentTrack, flushListeningStats]
   );
-  playTrackRef.current = playTrack;
 
   // Next Track with Smart Auto-Queue trigger
   const handleNextTrack = useCallback(
@@ -1053,7 +1088,6 @@ export function useAudioController(user = null, region = 'ID') {
     },
     [playlistQueue, currentTrack, playTrack, triggerAutoQueue]
   );
-  handleNextTrackRef.current = handleNextTrack;
 
   // Insert track as next in queue
   const playNextInQueue = useCallback((track) => {
@@ -1106,7 +1140,6 @@ export function useAudioController(user = null, region = 'ID') {
     const prevTrack = queue[prevIndex] || queue[0];
     if (prevTrack) playTrack(prevTrack);
   }, [playlistQueue, currentTrack, playTrack]);
-  handlePrevTrackRef.current = handlePrevTrack;
 
   // Seek
   const seekTo = useCallback(
@@ -1120,7 +1153,14 @@ export function useAudioController(user = null, region = 'ID') {
     },
     [duration]
   );
-  seekToRef.current = seekTo;
+
+  useEffect(() => {
+    togglePlayPauseRef.current = togglePlayPause;
+    playTrackRef.current = playTrack;
+    handleNextTrackRef.current = handleNextTrack;
+    handlePrevTrackRef.current = handlePrevTrack;
+    seekToRef.current = seekTo;
+  }, [togglePlayPause, playTrack, handleNextTrack, handlePrevTrack, seekTo]);
 
   // Playback Speed with Strict Pitch-Locking
   const setPlaybackSpeed = useCallback((speed) => {
@@ -1256,7 +1296,7 @@ export function useAudioController(user = null, region = 'ID') {
             playbackRate: playbackSpeedRef.current || 1.0,
             position: Math.min(Math.max(0, livePos), duration),
           });
-        } catch (e) { }
+        } catch {}
       }
     } catch (e) {
       console.warn('MediaSession metadata error:', e);

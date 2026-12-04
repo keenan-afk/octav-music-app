@@ -1,22 +1,13 @@
-import React, { useRef, useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
-  Sparkles,
   Download,
-  Share2,
-  Play,
-  Pause,
   Music2,
   RotateCcw,
   LayoutGrid,
   Layers,
-  Clock,
-  Compass,
   Check,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Disc3,
   BarChart3,
   Flame,
   Radio,
@@ -27,7 +18,7 @@ import {
   getAvailablePeriods,
   computeListeningPersona,
 } from '../services/statsService';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 const SLIDE_DURATION_MS = 6500;
 const TOTAL_SLIDES = 5;
@@ -42,13 +33,12 @@ export function StatsModal({
   onShowToast,
   onSelectTrack,
 }) {
-  const { user, effectiveDisplayName, effectiveAvatar } = useAuth();
+  const { user, effectiveDisplayName } = useAuth();
   const periods = useMemo(() => getAvailablePeriods(), []);
 
   const [selectedPeriod, setSelectedPeriod] = useState(() => periods[0]?.id || '2026-11');
   const [viewMode, setViewMode] = useState('story'); // 'story' | 'grid'
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
   const [isHolding, setIsHolding] = useState(false);
   const [slideProgress, setSlideProgress] = useState(0);
   const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
@@ -60,6 +50,7 @@ export function StatsModal({
 
   // Read stats for the selected period
   const stats = useMemo(() => {
+    if (!isOpen) return { tracks: {}, artists: {}, totalSeconds: 0, playsCount: 0 };
     return getListeningStats(user?.id, selectedPeriod);
   }, [user?.id, selectedPeriod, isOpen]);
 
@@ -90,7 +81,7 @@ export function StatsModal({
   // Story progression timer
   useEffect(() => {
     if (!isOpen || viewMode !== 'story') return;
-    if (isPaused || isHolding || isPeriodMenuOpen) return;
+    if (isHolding || isPeriodMenuOpen) return;
 
     const intervalTime = 50;
     const increment = (intervalTime / SLIDE_DURATION_MS) * 100;
@@ -110,7 +101,7 @@ export function StatsModal({
     }, intervalTime);
 
     return () => clearInterval(timer);
-  }, [isOpen, viewMode, currentSlide, isPaused, isHolding, isPeriodMenuOpen]);
+  }, [isOpen, viewMode, currentSlide, isHolding, isPeriodMenuOpen]);
 
   // Reset slide when period changes
   const handleSelectPeriod = (pId) => {

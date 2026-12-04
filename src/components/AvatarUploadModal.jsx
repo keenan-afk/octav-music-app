@@ -1,6 +1,5 @@
 import React, { useState, useRef } from 'react';
 import { X, Upload, Link as LinkIcon, Check, Camera, Image as ImageIcon } from 'lucide-react';
-import { LiquidSurface } from './LiquidGlassFilter';
 
 /**
  * AvatarUploadModal

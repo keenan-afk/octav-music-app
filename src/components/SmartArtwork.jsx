@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Disc, Music, User } from 'lucide-react';
+import { Disc, User } from 'lucide-react';
 import { safeTimeoutSignal, isArtistStrictMatch, fetchArtistPortrait } from '../services/musicApi';
 
 // In-memory cache for auto-recovered artwork URLs
@@ -31,44 +31,48 @@ export function SmartArtwork({
   const cacheKey = `${isArtistQuery ? 'artist' : isAlbum ? 'album' : 'song'}_${title}_${artist}`
     .trim()
     .toLowerCase();
-  const initialSrc = src ? src.replace(/^http:\/\//i, 'https://') : (artworkCache.get(cacheKey) || '');
+  const baseSrc = src ? src.replace(/^http:\/\//i, 'https://') : (artworkCache.get(cacheKey) || '');
 
-  const [currentSrc, setCurrentSrc] = useState(initialSrc);
-  const [hasError, setHasError] = useState(!initialSrc);
-  const [isRecovering, setIsRecovering] = useState(false);
+  const [override, setOverride] = useState({
+    key: '',
+    base: '',
+    src: '',
+    failed: false,
+    recovering: false,
+  });
   const requestTokenRef = useRef(0);
+
+  const isOverrideActive = override.key === cacheKey && override.base === baseSrc;
+  const currentSrc = isOverrideActive && override.src ? override.src : baseSrc;
+  const hasError = isOverrideActive ? override.failed : !baseSrc;
+  const isRecovering = isOverrideActive ? override.recovering : false;
 
   useEffect(() => {
     requestTokenRef.current += 1;
-    setIsRecovering(false);
-    const formatted = src ? src.replace(/^http:\/\//i, 'https://') : (artworkCache.get(cacheKey) || '');
-    setCurrentSrc(formatted);
-    setHasError(!formatted);
   }, [src, cacheKey]);
 
   const handleError = async () => {
     const token = requestTokenRef.current;
     // Prevent repeated loops if already tried for the current artwork item
     if (isRecovering) {
-      setHasError(true);
+      setOverride({ key: cacheKey, base: baseSrc, src: '', failed: true, recovering: false });
       return;
     }
 
     if (artworkCache.has(cacheKey)) {
       const cached = artworkCache.get(cacheKey);
       if (cached && cached !== currentSrc) {
-        setCurrentSrc(cached);
-        setHasError(false);
+        setOverride({ key: cacheKey, base: baseSrc, src: cached, failed: false, recovering: false });
         return;
       }
     }
 
     if (!title && !artist) {
-      setHasError(true);
+      setOverride({ key: cacheKey, base: baseSrc, src: '', failed: true, recovering: false });
       return;
     }
 
-    setIsRecovering(true);
+    setOverride({ key: cacheKey, base: baseSrc, src: '', failed: false, recovering: true });
 
     try {
       // 1. If this is an ARTIST portrait: Query official artist catalog (verified Apple Music)
@@ -78,13 +82,10 @@ export function SmartArtwork({
         if (requestTokenRef.current !== token) return;
         if (portrait) {
           artworkCache.set(cacheKey, portrait);
-          setCurrentSrc(portrait);
-          setHasError(false);
-          setIsRecovering(false);
+          setOverride({ key: cacheKey, base: baseSrc, src: portrait, failed: false, recovering: false });
           return;
         }
-        setIsRecovering(false);
-        setHasError(true);
+        setOverride({ key: cacheKey, base: baseSrc, src: '', failed: true, recovering: false });
         return;
       }
 
@@ -133,15 +134,12 @@ export function SmartArtwork({
           if (match?.artworkUrl100) {
             const recovered = match.artworkUrl100.replace('100x100bb.jpg', '600x600bb.jpg');
             artworkCache.set(cacheKey, recovered);
-            setCurrentSrc(recovered);
-            setHasError(false);
-            setIsRecovering(false);
+            setOverride({ key: cacheKey, base: baseSrc, src: recovered, failed: false, recovering: false });
             return;
           }
         }
         if (requestTokenRef.current !== token) return;
-        setIsRecovering(false);
-        setHasError(true);
+        setOverride({ key: cacheKey, base: baseSrc, src: '', failed: true, recovering: false });
         return;
       }
 
@@ -183,19 +181,16 @@ export function SmartArtwork({
         if (match?.artworkUrl100) {
           const recovered = match.artworkUrl100.replace('100x100bb.jpg', '600x600bb.jpg');
           artworkCache.set(cacheKey, recovered);
-          setCurrentSrc(recovered);
-          setHasError(false);
-          setIsRecovering(false);
+          setOverride({ key: cacheKey, base: baseSrc, src: recovered, failed: false, recovering: false });
           return;
         }
       }
-    } catch (e) {
+    } catch {
       // Fall through to vinyl disc fallback
     }
 
     if (requestTokenRef.current !== token) return;
-    setIsRecovering(false);
-    setHasError(true);
+    setOverride({ key: cacheKey, base: baseSrc, src: '', failed: true, recovering: false });
   };
 
   // 2x2 Mosaic View for Playlists (only when custom src is not provided)

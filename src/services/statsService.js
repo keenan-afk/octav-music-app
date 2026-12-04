@@ -102,7 +102,7 @@ export function getListeningStats(userId, period = 'current-month') {
         return parsedAll;
       }
     }
-  } catch (e) {}
+  } catch {}
 
   // Pure zero-state default (never invent fake plays or simulated hourly distributions)
   return {

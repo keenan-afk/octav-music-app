@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 
 const REGION_STORAGE_KEY = 'octav_region';
 const LEGACY_REGION_STORAGE_KEY = 'spotify_liquid_region';

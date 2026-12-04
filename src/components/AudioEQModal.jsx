@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { X, Sliders, RotateCcw, Check, Sparkles, Volume2, Info } from 'lucide-react';
+import { X, Sliders, RotateCcw, Check } from 'lucide-react';
 import { audioEqualizer, EQ_PRESETS, EQ_BANDS_INFO } from '../services/audioEqualizer';
 import gsap from 'gsap';
 
@@ -15,10 +15,17 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
 
   // Sync state whenever modal opens
   useEffect(() => {
+    let active = true;
     if (isOpen) {
-      setBandValues(audioEqualizer.getBandValues());
-      setActivePreset(audioEqualizer.getActivePreset());
+      queueMicrotask(() => {
+        if (!active) return;
+        setBandValues(audioEqualizer.getBandValues());
+        setActivePreset(audioEqualizer.getActivePreset());
+      });
     }
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   // GSAP spring sheet animation

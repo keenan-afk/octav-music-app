@@ -48,7 +48,6 @@ export function PlaylistDetailView({
   tracks: initialTracks = [],
   onOpenActionSheet,
   onDeletePlaylist,
-  onRemoveTrackFromPlaylist,
   onShowToast,
   onOpenArtist,
   isShuffle = false,
@@ -66,14 +65,23 @@ export function PlaylistDetailView({
   const tracks = initialTracks.length > 0 ? initialTracks : fetchedAlbumTracks;
 
   React.useEffect(() => {
-    setIsDownloaded(isPlaylistDownloaded(playlist?.id));
-    setFilterQuery('');
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setIsDownloaded(isPlaylistDownloaded(playlist?.id));
+      setFilterQuery('');
+    });
+    return () => {
+      active = false;
+    };
   }, [playlist?.id]);
 
   React.useEffect(() => {
     let active = true;
     if (initialTracks.length === 0 && (playlist?.collectionId || playlist?.genreId)) {
-      setIsLoadingAlbum(true);
+      queueMicrotask(() => {
+        if (active) setIsLoadingAlbum(true);
+      });
       const loader = playlist.collectionId
         ? fetchAlbumTracks(playlist.collectionId, region)
         : fetchGenrePlaylistTracks(playlist.genreId, playlist.title, region);
@@ -86,8 +94,11 @@ export function PlaylistDetailView({
           if (active) setIsLoadingAlbum(false);
         });
     } else {
-      setFetchedAlbumTracks([]);
-      setIsLoadingAlbum(false);
+      queueMicrotask(() => {
+        if (!active) return;
+        setFetchedAlbumTracks([]);
+        setIsLoadingAlbum(false);
+      });
     }
     return () => {
       active = false;
@@ -137,12 +148,12 @@ export function PlaylistDetailView({
         await navigator.share({ title: playlist.title, text, url: window.location.href });
         onShowToast?.('Shared successfully');
         return;
-      } catch (e) {}
+      } catch {}
     }
     try {
       await navigator.clipboard.writeText(`${text}\n${window.location.href}`);
       onShowToast?.('Playlist link copied to clipboard');
-    } catch (e) {
+    } catch {
       onShowToast?.(`Shared: ${playlist.title}`);
     }
   };
@@ -428,7 +439,6 @@ export function PlaylistDetailView({
         ) : (
           <div className="flex flex-col gap-1">
             {filteredTracks.map((track, idx) => {
-              const isThisTrackPlaying = currentTrack?.id === track.id && isPlaying;
               const isThisTrackSelected = currentTrack?.id === track.id;
               const isLiked = likedTrackIds.has(track.id);
 

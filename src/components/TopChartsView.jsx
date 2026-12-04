@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Pause, MoreVertical, Flame, TrendingUp, Sparkles, Heart } from 'lucide-react';
+import { Play, Pause, MoreVertical, Flame, TrendingUp, Heart } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
 import { fetchTopCharts } from '../services/musicApi';
 
@@ -27,7 +27,13 @@ export function TopChartsView({
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    setChartMode(region === 'US' ? 'global' : 'local');
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setChartMode(region === 'US' ? 'global' : 'local');
+    });
+    return () => {
+      active = false;
+    };
   }, [region]);
 
   const activeRegionCode = chartMode === 'local' ? 'ID' : 'US';
@@ -202,7 +208,6 @@ export function TopChartsView({
               const rankNum = idx + 1;
               const formattedRank = rankNum < 10 ? `0${rankNum}` : `${rankNum}`;
               const isCurrent = currentTrack && currentTrack.id === track.id;
-              const isItemPlaying = isCurrent && isPlaying;
               const isLiked = likedTrackIds.has(track.id);
 
               return (

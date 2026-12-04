@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
-  User,
   Heart,
   ListMusic,
   Globe,
@@ -13,17 +12,15 @@ import {
   Edit2,
   Headphones,
   Sliders,
-  ShieldCheck,
   LogOut,
   LogIn,
   Camera,
 } from 'lucide-react';
-import { LiquidSurface } from './LiquidGlassFilter';
 import { SmartArtwork } from './SmartArtwork';
 import { OctavLogo } from './OctavLogo';
 import { AvatarUploadModal } from './AvatarUploadModal';
 import { StatsModal } from './StatsModal';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import gsap from 'gsap';
 
 const STORAGE_KEY_USER_NAME = 'octav_user_name';
@@ -70,13 +67,20 @@ export function ProfileDrawer({
 
   // Sync displayName when user changes
   useEffect(() => {
-    if (user?.displayName) {
-      setUserName(user.displayName);
-      setNameInput(user.displayName);
-    } else {
-      setUserName('Guest Listener');
-      setNameInput('Guest Listener');
-    }
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (user?.displayName) {
+        setUserName(user.displayName);
+        setNameInput(user.displayName);
+      } else {
+        setUserName('Guest Listener');
+        setNameInput('Guest Listener');
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   const [audioQuality, setAudioQuality] = useState(() => {
@@ -99,7 +103,7 @@ export function ProfileDrawer({
     if (!drawer) return;
 
     if (isOpen) {
-      setActiveSubView('main');
+      queueMicrotask(() => setActiveSubView('main'));
       drawer.style.display = 'flex';
       if (backdrop) backdrop.style.display = 'block';
 
@@ -147,7 +151,7 @@ export function ProfileDrawer({
     } else {
       try {
         localStorage.setItem(STORAGE_KEY_USER_NAME, trimmed);
-      } catch (e) {}
+      } catch {}
     }
     onShowToast?.(`Name updated to "${trimmed}"`);
   };
@@ -156,7 +160,7 @@ export function ProfileDrawer({
     setAudioQuality(quality);
     try {
       localStorage.setItem(STORAGE_KEY_AUDIO_QUALITY, quality);
-    } catch (e) {}
+    } catch {}
     onShowToast?.(`Audio quality set to ${quality}`);
   };
 
@@ -172,7 +176,7 @@ export function ProfileDrawer({
          'octav_listening_stats',
          'spotify_liquid_custom_playlists', 'spotify_liquid_liked_tracks', 'spotify_liquid_recent_tracks', 'spotify_liquid_region'
         ].forEach((k) => localStorage.removeItem(k));
-      } catch (e) {}
+      } catch {}
       onShowToast?.('Library and cache reset successfully');
       onResetLibrary?.();
       onClose();

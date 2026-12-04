@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, ChevronUp, ChevronDown, Trash2, ListMusic, Play, Disc } from 'lucide-react';
+import { X, ChevronUp, ChevronDown, Trash2, ListMusic, Disc } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
 
 /**
@@ -131,8 +131,6 @@ export function QueueSheet({
             ) : (
               <div className="flex flex-col gap-1.5">
                 {nextTracks.map((track, idx) => {
-                  const globalIdx = queue.findIndex((t) => t.id === track.id);
-
                   return (
                     <div
                       key={`${track.id}-${idx}`}

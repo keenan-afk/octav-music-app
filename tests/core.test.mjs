@@ -24,6 +24,8 @@ const {
   streamCache,
   fetchCategoryFeed,
   fetchGenrePlaylistTracks,
+  fetchTrendingTracks,
+  getStreamCacheKey,
   pickBestStreamCandidate,
 } = await import('../src/services/musicApi.js');
 
@@ -256,4 +258,58 @@ test('pickBestStreamCandidate rejects wrong artists, unrelated short titles, and
   assert.equal(pickBestStreamCandidate(coverCreditPool, 'Slow Dancing in a Burning Room', 'John Mayer', 242), null);
   assert.equal(pickBestStreamCandidate(coverCreditPool, 'Bohemian Rhapsody', 'Queen', 354), null);
   assert.equal(isCompilationOrKaraoke("Sweet Child o' Mine", 'Vitamin String Quartet', 'Tribute Album'), true);
+});
+
+test('musicApi getStreamCacheKey reflects octav_audio_quality tier', () => {
+  localStorage.clear();
+  const track = { title: 'Kangen', artist: 'Dewa 19' };
+
+  localStorage.setItem('octav_audio_quality', 'Data Saver');
+  assert.equal(getStreamCacheKey(track), 'kangen__dewa 19__96');
+
+  localStorage.setItem('octav_audio_quality', 'Normal');
+  assert.equal(getStreamCacheKey(track), 'kangen__dewa 19__160');
+
+  localStorage.setItem('octav_audio_quality', 'High');
+  assert.equal(getStreamCacheKey(track), 'kangen__dewa 19__320');
+});
+
+test('musicApi fetchTrendingTracks returns regional live chart tracks without hardcoded fallbacks', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.ok(String(url).includes('/id/rss/topsongs/'));
+    return {
+      ok: true,
+      json: async () => ({
+        feed: {
+          entry: [
+            {
+              id: { attributes: { 'im:id': '99901' } },
+              'im:name': { label: 'Live Chart One' },
+              'im:artist': { label: 'Live Artist' },
+              'im:image': [{ label: '' }, { label: '' }, { label: 'https://is1-ssl.mzstatic.com/image/thumb/x/170x170bb.jpg' }],
+              'im:duration': { label: '215000' },
+              category: { attributes: { label: 'Pop' } },
+              link: [{}, { attributes: { href: 'https://audio.example.com/p1.m4a' } }],
+            },
+          ],
+        },
+      }),
+    };
+  };
+
+  try {
+    const trending = await fetchTrendingTracks('ID', 6);
+    assert.equal(trending.length, 1);
+    assert.equal(trending[0].id, 'chart_id_99901');
+    assert.equal(trending[0].title, 'Live Chart One');
+    assert.equal(trending[0].duration, 215);
+    assert.ok(trending[0].cover.includes('400x400bb.jpg'));
+
+    globalThis.fetch = async () => ({ ok: false, status: 503 });
+    const emptyOnFailure = await fetchTrendingTracks('ID', 6);
+    assert.deepEqual(emptyOnFailure, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

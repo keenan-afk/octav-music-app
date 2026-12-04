@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Sparkles, Sliders, Volume2, Check } from 'lucide-react';
+import { X, Sparkles } from 'lucide-react';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { audioEqualizer } from '../services/audioEqualizer';
 
@@ -24,13 +24,20 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
   const [bands, setBands] = useState(() => audioEqualizer.getBandValues());
 
   useEffect(() => {
+    let active = true;
     if (isOpen) {
-      const s = audioEqualizer.getSpatialSettings();
-      setIsSpatialEnabled(s.isSpatialEnabled);
-      setSpatialMode(s.spatialMode);
-      setActivePreset(audioEqualizer.getActivePreset());
-      setBands(audioEqualizer.getBandValues());
+      queueMicrotask(() => {
+        if (!active) return;
+        const s = audioEqualizer.getSpatialSettings();
+        setIsSpatialEnabled(s.isSpatialEnabled);
+        setSpatialMode(s.spatialMode);
+        setActivePreset(audioEqualizer.getActivePreset());
+        setBands(audioEqualizer.getBandValues());
+      });
     }
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   const [spectrum, setSpectrum] = useState([35, 60, 45, 80, 50, 75, 40]);

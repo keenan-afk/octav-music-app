@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Minus,
   Plus,
-  Radio,
 } from 'lucide-react';
 
 const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -270,7 +269,6 @@ export function PracticeStudioModal({
   onClose,
   currentTrack,
   currentTime,
-  duration,
   playbackSpeed,
   onSetPlaybackSpeed,
   loopA,

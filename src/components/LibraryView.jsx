@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Plus, ArrowDownUp, Pin, Heart, Clock, Play, ListMusic, User, Disc } from 'lucide-react';
+import { Search, Plus, ArrowDownUp, Pin, Heart, Clock, Play, User } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { getDownloadedPlaylists } from '../services/offlineCache';
 
 /**
@@ -21,7 +21,6 @@ export function LibraryView({
   recentlyPlayed = [],
   followedArtists = [],
   currentTrack,
-  isPlaying,
   onOpenPlaylist,
   onOpenArtist,
   onSelectTrack,

@@ -2,7 +2,7 @@
  * Octav Hybrid Authentication & Cloud Sync Engine
  * Seamlessly pairs Supabase Cloud Auth & Metadata with Instant Local Offline Storage
  */
-import { supabase, isSupabaseConfigured, syncUserDataToCloud } from './supabaseClient.js';
+import { supabase, isSupabaseConfigured } from './supabaseClient.js';
 
 const STORAGE_KEY_USERS = 'octav_users_db';
 const LEGACY_STORAGE_KEY_USERS = 'vetra_users_db';
@@ -149,57 +149,52 @@ export async function signUp({ username, email, password, displayName }) {
 
   // 1. Try Supabase Auth First
   if (isSupabaseConfigured && supabase) {
-    try {
-      const { data, error } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password,
-        options: {
-          data: {
-            username: cleanUsername,
-            display_name: displayName?.trim() || cleanUsername,
-            avatar,
-          },
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          username: cleanUsername,
+          display_name: displayName?.trim() || cleanUsername,
+          avatar,
         },
-      });
+      },
+    });
 
-      if (error) {
-        throw new Error(error.message);
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    if (data?.user) {
+      const formatted = formatSupabaseUser(data.user);
+      saveSession(formatted);
+
+      // Also record in local users registry for offline/username lookups
+      const users = getUsersDB();
+      if (!users.some((u) => u.id === formatted.id || u.email === cleanEmail)) {
+        users.push({
+          id: formatted.id,
+          username: cleanUsername,
+          displayName: formatted.displayName,
+          email: cleanEmail,
+          avatar,
+          provider: 'supabase',
+          createdAt: Date.now(),
+        });
+        saveUsersDB(users);
       }
 
-      if (data?.user) {
-        const formatted = formatSupabaseUser(data.user);
-        saveSession(formatted);
+      migrateGuestDataToUser(formatted.id);
 
-        // Also record in local users registry for offline/username lookups
-        const users = getUsersDB();
-        if (!users.some((u) => u.id === formatted.id || u.email === cleanEmail)) {
-          users.push({
-            id: formatted.id,
-            username: cleanUsername,
-            displayName: formatted.displayName,
-            email: cleanEmail,
-            avatar,
-            provider: 'supabase',
-            createdAt: Date.now(),
-          });
-          saveUsersDB(users);
-        }
-
-        migrateGuestDataToUser(formatted.id);
-
-        if (!data.session) {
-          return {
-            ...formatted,
-            needsEmailVerification: true,
-            verificationMessage: 'Account registered! Please check your email inbox to verify.',
-          };
-        }
-
-        return formatted;
+      if (!data.session) {
+        return {
+          ...formatted,
+          needsEmailVerification: true,
+          verificationMessage: 'Account registered! Please check your email inbox to verify.',
+        };
       }
-    } catch (sbError) {
-      // Re-throw Supabase validation/signup errors
-      throw sbError;
+
+      return formatted;
     }
   }
 
@@ -266,30 +261,25 @@ export async function signIn({ identifier, password }) {
 
   // 1. Try Supabase Auth First
   if (isSupabaseConfigured && supabase && targetEmail.includes('@')) {
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: targetEmail,
-        password,
-      });
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: targetEmail,
+      password,
+    });
 
-      if (error) {
-        // If email not yet confirmed
-        if (error.message.toLowerCase().includes('email not confirmed')) {
-          throw new Error('Email not confirmed. Check your inbox or turn off "Confirm email" in Supabase Auth settings.');
-        }
-        // If not found in Supabase or wrong password, let's check error message
-        throw new Error(error.message);
+    if (error) {
+      // If email not yet confirmed
+      if (error.message.toLowerCase().includes('email not confirmed')) {
+        throw new Error('Email not confirmed. Check your inbox or turn off "Confirm email" in Supabase Auth settings.');
       }
+      // If not found in Supabase or wrong password, let's check error message
+      throw new Error(error.message);
+    }
 
-      if (data?.user) {
-        const formatted = formatSupabaseUser(data.user);
-        saveSession(formatted);
-        migrateGuestDataToUser(formatted.id);
-        return formatted;
-      }
-    } catch (sbError) {
-      // If error was explicit Supabase credential error, throw it
-      throw sbError;
+    if (data?.user) {
+      const formatted = formatSupabaseUser(data.user);
+      saveSession(formatted);
+      migrateGuestDataToUser(formatted.id);
+      return formatted;
     }
   }
 

@@ -7,9 +7,6 @@ import {
   Heart,
   MoreVertical,
   CheckCircle2,
-  Sparkles,
-  Music2,
-  X,
   Loader2,
   UserCheck,
   UserPlus,
@@ -92,10 +89,13 @@ export function ArtistProfileSheet({
     if (!artist || !isOpen) return;
 
     let isMounted = true;
-    setArtistData(null);
-    setTracks([]);
-    setAlbums([]);
-    setIsLoading(true);
+    queueMicrotask(() => {
+      if (!isMounted) return;
+      setArtistData(null);
+      setTracks([]);
+      setAlbums([]);
+      setIsLoading(true);
+    });
 
     fetchArtistDiscography(artist, region)
       .then((data) => {

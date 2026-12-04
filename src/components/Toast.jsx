@@ -49,7 +49,7 @@ export function Toast({ toast, onDismiss }) {
     }, 2500);
 
     return () => clearTimeout(timer);
-  }, [toast?.id]); // ONLY trigger on unique toast ID
+  }, [toast?.id, toast?.message]);
 
   if (!toast?.message) return null;
 

@@ -1,10 +1,9 @@
 import React from 'react';
-import { LiquidSurface } from './LiquidGlassFilter';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 /**
  * Sticky Liquid Top Filter Bar
- * Spotify iOS 1:1 user avatar + filter capsules ('All', 'Music', 'Podcasts') + Region Switcher
+ * Spotify iOS 1:1 user avatar + filter capsules + Region Switcher
  * Wrapped in Apple iOS 26 tactile liquid glass capsules.
  */
 export function TopFilterBar({
@@ -12,7 +11,6 @@ export function TopFilterBar({
   onSelectFilter,
   region = 'ID',
   onToggleRegion,
-  onOpenNotifications,
   onProfileClick,
 }) {
   const filters = region === 'ID' ? ['All', 'Indo Hits', 'Rock', 'Acoustic'] : ['All', 'Trending', 'Rock', 'Acoustic'];

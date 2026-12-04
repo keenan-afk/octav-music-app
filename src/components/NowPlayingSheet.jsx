@@ -13,7 +13,6 @@ import {
   Share2,
   Sparkles,
   Sliders,
-  Check,
   Zap,
   ListMusic,
 } from 'lucide-react';
@@ -41,7 +40,6 @@ export function NowPlayingSheet({
   isPlaying,
   currentTime,
   duration,
-  progress,
   isLiked,
   isShuffle,
   setIsShuffle,
@@ -185,12 +183,12 @@ export function NowPlayingSheet({
         await navigator.share({ title: currentTrack.title, text: shareText, url: window.location.href });
         onShowToast?.('Shared successfully');
         return;
-      } catch (e) {}
+      } catch {}
     }
     try {
       await navigator.clipboard.writeText(`${shareText}\n${window.location.href}`);
       onShowToast?.('Song link copied to clipboard');
-    } catch (e) {
+    } catch {
       onShowToast?.(`Shared: ${currentTrack.title}`);
     }
   };

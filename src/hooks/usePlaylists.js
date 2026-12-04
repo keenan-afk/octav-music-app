@@ -5,15 +5,25 @@ const STORAGE_KEY_PLAYLISTS = 'octav_guest_custom_playlists';
 const LEGACY_STORAGE_KEY_PLAYLISTS = 'spotify_liquid_custom_playlists';
 
 export function usePlaylists(user = null) {
-  const getStorageKey = () => (user?.id ? `octav_user_${user.id}_custom_playlists` : STORAGE_KEY_PLAYLISTS);
-  const getLegacyStorageKey = () => (user?.id ? `vetra_user_${user.id}_custom_playlists` : LEGACY_STORAGE_KEY_PLAYLISTS);
+  const userId = user?.id || null;
+  const isSupabaseUser = Boolean(user?.isSupabase);
+  const cloudPlaylistsInitial = user?.cloudLibrary?.customPlaylists || null;
+
+  const getStorageKey = useCallback(
+    () => (userId ? `octav_user_${userId}_custom_playlists` : STORAGE_KEY_PLAYLISTS),
+    [userId]
+  );
+  const getLegacyStorageKey = useCallback(
+    () => (userId ? `vetra_user_${userId}_custom_playlists` : LEGACY_STORAGE_KEY_PLAYLISTS),
+    [userId]
+  );
 
   const isHydratedRef = useRef(false);
 
   const [customPlaylists, setCustomPlaylists] = useState(() => {
     try {
-      const key = user?.id ? `octav_user_${user.id}_custom_playlists` : STORAGE_KEY_PLAYLISTS;
-      const legacyKey = user?.id ? `vetra_user_${user.id}_custom_playlists` : LEGACY_STORAGE_KEY_PLAYLISTS;
+      const key = userId ? `octav_user_${userId}_custom_playlists` : STORAGE_KEY_PLAYLISTS;
+      const legacyKey = userId ? `vetra_user_${userId}_custom_playlists` : LEGACY_STORAGE_KEY_PLAYLISTS;
       const saved = localStorage.getItem(key) || (legacyKey ? localStorage.getItem(legacyKey) : null);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -43,23 +53,27 @@ export function usePlaylists(user = null) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           localPlaylists = parsed.filter((p) => p.id !== 'custom-favorites');
-          setCustomPlaylists(localPlaylists);
+          queueMicrotask(() => {
+            if (!isCancelled) setCustomPlaylists(localPlaylists);
+          });
         }
-      } else if (!user) {
-        setCustomPlaylists([]);
+      } else if (!userId) {
+        queueMicrotask(() => {
+          if (!isCancelled) setCustomPlaylists([]);
+        });
       }
-    } catch (e) {}
+    } catch {}
 
     // Cross-Device Sync Hydration: Fetch Cloud Library on new login/device
     async function hydrateFromCloud() {
-      if (!user?.id) {
+      if (!userId) {
         isHydratedRef.current = true;
         return;
       }
 
       try {
-        let cloudPlaylists = user.cloudLibrary?.customPlaylists || null;
-        if (user.isSupabase) {
+        let cloudPlaylists = cloudPlaylistsInitial;
+        if (isSupabaseUser) {
           const cloudData = await fetchUserDataFromCloud();
           if (cloudData?.customPlaylists) {
             cloudPlaylists = cloudData.customPlaylists;
@@ -105,7 +119,7 @@ export function usePlaylists(user = null) {
     return () => {
       isCancelled = true;
     };
-  }, [user?.id]);
+  }, [userId, isSupabaseUser, cloudPlaylistsInitial, getStorageKey, getLegacyStorageKey]);
 
   // Sync to scoped localStorage and Supabase Cloud
   useEffect(() => {
@@ -115,13 +129,13 @@ export function usePlaylists(user = null) {
 
       // Guard: Only sync to Cloud after initial hydration has finished
       // This prevents a newly mounted empty state from overwriting cloud playlists
-      if (isHydratedRef.current && user?.id && user?.isSupabase) {
+      if (isHydratedRef.current && userId && isSupabaseUser) {
         syncUserDataToCloud({ customPlaylists });
       }
     } catch (e) {
       console.warn('Failed to persist custom playlists:', e);
     }
-  }, [customPlaylists, user?.id, user?.isSupabase]);
+  }, [customPlaylists, userId, isSupabaseUser, getStorageKey]);
 
   const createPlaylist = useCallback((title, description = '') => {
     const trimmedTitle = (title || 'New Playlist').trim();

@@ -442,7 +442,7 @@ class AudioEqualizerEngine {
       }
 
       return Math.min(1.0, Math.max(0, avgLow / 255));
-    } catch (e) {
+    } catch {
       return 0.15;
     }
   }

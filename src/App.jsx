@@ -5,7 +5,7 @@ import { MiniPlayerIsland } from './components/MiniPlayerIsland';
 import { FloatingTabDock } from './components/FloatingTabDock';
 import { HomeView } from './components/HomeView';
 import { Toast } from './components/Toast';
-import { useAuth } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 import { useAudioController } from './hooks/useAudioController';
 import { usePlaylists } from './hooks/usePlaylists';
 import { useFollowedArtists } from './hooks/useFollowedArtists';
@@ -30,13 +30,12 @@ const AuthModal = lazy(() => import('./components/AuthModal'));
 
 export function App() {
   const { user } = useAuth();
-  const { region, setRegion, toggleRegion, isIndo } = useRegion();
+  const { region, toggleRegion } = useRegion();
   const audio = useAudioController(user, region);
   const playlistsManager = usePlaylists(user);
   const followedManager = useFollowedArtists(user);
 
   const [activeTab, setActiveTab] = useState('home');
-  const [activeFilter, setActiveFilter] = useState('All');
   const [selectedPlaylist, setSelectedPlaylist] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isSpatialModalOpen, setIsSpatialModalOpen] = useState(false);
@@ -92,9 +91,11 @@ export function App() {
 
   // Stable refs for audio controller in interval/timeout effects
   const isAudioPlayingRef = useRef(audio.isPlaying);
-  isAudioPlayingRef.current = audio.isPlaying;
   const togglePlayPauseRef = useRef(audio.togglePlayPause);
-  togglePlayPauseRef.current = audio.togglePlayPause;
+  useEffect(() => {
+    isAudioPlayingRef.current = audio.isPlaying;
+    togglePlayPauseRef.current = audio.togglePlayPause;
+  }, [audio.isPlaying, audio.togglePlayPause]);
 
   // Handle sleep timer setup
   const handleSetSleepTimer = useCallback((minutes) => {
@@ -142,22 +143,17 @@ export function App() {
   // Handle end-of-track sleep timer (Guarded)
   useEffect(() => {
     if (sleepTimerMinutes === 'end' && audio.duration > 0 && audio.currentTime >= audio.duration - 0.5) {
-      if (isAudioPlayingRef.current) {
-        togglePlayPauseRef.current();
-      }
-      setSleepTimerMinutes(0);
-      setSleepTimerRemainingText(null);
-      showToast('Track ended: audio paused');
+      const timer = setTimeout(() => {
+        if (isAudioPlayingRef.current) {
+          togglePlayPauseRef.current();
+        }
+        setSleepTimerMinutes(0);
+        setSleepTimerRemainingText(null);
+        showToast('Track ended: audio paused');
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [sleepTimerMinutes, audio.currentTime, audio.duration, showToast]);
-
-  // Dynamic greeting based on current hour
-  const greeting = useMemo(() => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 18) return 'Good afternoon';
-    return 'Good evening';
-  }, []);
 
   const handleOpenPlaylist = (playlist) => {
     setSelectedPlaylist(playlist);
@@ -290,7 +286,6 @@ export function App() {
                 onTogglePlayPause={audio.togglePlayPause}
                 onOpenPlaylist={handleOpenPlaylist}
                 onProfileClick={() => setIsProfileDrawerOpen(true)}
-                onShowToast={showToast}
                 onOpenArtist={handleOpenArtist}
                 onOpenRecap={() => setIsRecapModalOpen(true)}
               />

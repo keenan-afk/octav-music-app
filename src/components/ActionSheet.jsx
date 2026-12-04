@@ -51,9 +51,12 @@ export function ActionSheet({
   useEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
+    let active = true;
 
     if (isOpen) {
-      setActiveView('main');
+      queueMicrotask(() => {
+        if (active) setActiveView('main');
+      });
       sheet.style.display = 'flex';
       gsap.killTweensOf(sheet);
       gsap.fromTo(
@@ -80,6 +83,9 @@ export function ActionSheet({
         },
       });
     }
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   if (!track) return null;
@@ -98,7 +104,7 @@ export function ActionSheet({
         onShowToast?.('Shared successfully');
         onClose();
         return;
-      } catch (e) {
+      } catch {
         // Fallback to clipboard
       }
     }
@@ -106,7 +112,7 @@ export function ActionSheet({
     try {
       await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
       onShowToast?.('Song link copied to clipboard');
-    } catch (e) {
+    } catch {
       onShowToast?.(`Shared: ${track.title} - ${track.artist}`);
     }
     onClose();

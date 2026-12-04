@@ -5,14 +5,18 @@ const STORAGE_KEY_FOLLOWED = 'octav_followed_artists';
 const LEGACY_STORAGE_KEY_FOLLOWED = 'vetra_followed_artists';
 
 export function useFollowedArtists(user = null) {
+  const userId = user?.id || null;
+  const isSupabaseUser = Boolean(user?.isSupabase);
+  const cloudFollowedInitial = user?.cloudLibrary?.followedArtists || null;
+
   const getStorageKey = useCallback(
-    () => (user?.id ? `octav_user_${user.id}_followed_artists` : STORAGE_KEY_FOLLOWED),
-    [user?.id]
+    () => (userId ? `octav_user_${userId}_followed_artists` : STORAGE_KEY_FOLLOWED),
+    [userId]
   );
 
   const [followedArtists, setFollowedArtists] = useState(() => {
     try {
-      const key = user?.id ? `octav_user_${user.id}_followed_artists` : STORAGE_KEY_FOLLOWED;
+      const key = userId ? `octav_user_${userId}_followed_artists` : STORAGE_KEY_FOLLOWED;
       const raw = localStorage.getItem(key) || localStorage.getItem(LEGACY_STORAGE_KEY_FOLLOWED);
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
@@ -27,23 +31,29 @@ export function useFollowedArtists(user = null) {
 
     let localList = [];
     try {
-      const raw = localStorage.getItem(key) || (!user?.id ? localStorage.getItem(LEGACY_STORAGE_KEY_FOLLOWED) : null);
+      const raw = localStorage.getItem(key) || (!userId ? localStorage.getItem(LEGACY_STORAGE_KEY_FOLLOWED) : null);
       const parsed = raw ? JSON.parse(raw) : [];
       if (Array.isArray(parsed)) {
         localList = parsed;
-        setFollowedArtists(localList);
+        queueMicrotask(() => {
+          if (active) setFollowedArtists(localList);
+        });
       } else {
-        setFollowedArtists([]);
+        queueMicrotask(() => {
+          if (active) setFollowedArtists([]);
+        });
       }
     } catch {
-      setFollowedArtists([]);
+      queueMicrotask(() => {
+        if (active) setFollowedArtists([]);
+      });
     }
 
     async function hydrate() {
-      if (!user?.id || !user?.isSupabase) return;
+      if (!userId || !isSupabaseUser) return;
       try {
         const cloud = await fetchUserDataFromCloud();
-        const cloudList = cloud?.followedArtists || user.cloudLibrary?.followedArtists;
+        const cloudList = cloud?.followedArtists || cloudFollowedInitial;
         if (active && Array.isArray(cloudList) && cloudList.length > 0) {
           const merged = Array.from(new Set([...localList, ...cloudList]));
           setFollowedArtists(merged);
@@ -58,7 +68,7 @@ export function useFollowedArtists(user = null) {
     return () => {
       active = false;
     };
-  }, [user?.id, user?.isSupabase, getStorageKey]);
+  }, [userId, isSupabaseUser, cloudFollowedInitial, getStorageKey]);
 
   const isFollowingArtist = useCallback(
     (artistName) => {
@@ -84,7 +94,7 @@ export function useFollowedArtists(user = null) {
 
         try {
           localStorage.setItem(getStorageKey(), JSON.stringify(updated));
-          if (user?.id && user?.isSupabase) {
+          if (userId && isSupabaseUser) {
             syncUserDataToCloud({ followedArtists: updated });
           }
         } catch (err) {
@@ -95,7 +105,7 @@ export function useFollowedArtists(user = null) {
 
       return nowFollowing;
     },
-    [getStorageKey, user?.id, user?.isSupabase]
+    [getStorageKey, userId, isSupabaseUser]
   );
 
   return {

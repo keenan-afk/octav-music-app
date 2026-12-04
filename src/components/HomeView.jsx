@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Play, Sparkles, Flame, Disc, Radio, TrendingUp, Music, Loader2 } from 'lucide-react';
+import { Play, Sparkles, Flame, Loader2 } from 'lucide-react';
 import { TopFilterBar } from './TopFilterBar';
 import { QuickJumpGrid } from './QuickJumpGrid';
 import { HorizontalShelf } from './HorizontalShelf';
 import { SmartArtwork } from './SmartArtwork';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import {
   searchMusic,
   fetchTrendingTracks,
@@ -34,20 +34,26 @@ export function HomeView({
   onTogglePlayPause,
   onOpenPlaylist,
   onProfileClick,
-  onShowToast,
   onOpenArtist,
   onOpenRecap,
 }) {
   const { user, effectiveDisplayName } = useAuth();
   const [activeFilter, setActiveFilter] = useState('All');
 
-  // Conversational Greeting Header
+  // Keep activeFilter valid when switching regions ('Indo Hits' only exists in ID, 'Trending' in US)
+  const effectiveFilter =
+    (region === 'US' && activeFilter === 'Indo Hits') ||
+    (region === 'ID' && activeFilter === 'Trending')
+      ? 'All'
+      : activeFilter;
+
+  // Deterministic Greeting Header (no impure Date/Math.random during render)
+  const [greetingIdx] = useState(() => new Date().getHours() % GREETING_PATTERNS.length);
   const greeting = useMemo(() => {
     const rawName = user?.displayName || effectiveDisplayName || '';
     const cleanName = rawName.trim().split(' ')[0] || 'there';
-    const pattern = GREETING_PATTERNS[Math.floor(Math.random() * GREETING_PATTERNS.length)];
-    return pattern.replace('{name}', cleanName);
-  }, [user?.displayName, effectiveDisplayName]);
+    return GREETING_PATTERNS[greetingIdx].replace('{name}', cleanName);
+  }, [user?.displayName, effectiveDisplayName, greetingIdx]);
 
   // Trending Tracks & Live Top Charts (Regional)
   const [trendingTracks, setTrendingTracks] = useState([]);
@@ -79,19 +85,17 @@ export function HomeView({
   }, [region]);
 
   useEffect(() => {
-    if (activeFilter === 'All') {
-      setCategoryTracks([]);
-      setIsLoadingCategory(false);
-      return;
-    }
+    if (effectiveFilter === 'All') return;
     let active = true;
-    setIsLoadingCategory(true);
-    fetchCategoryFeed(activeFilter, region)
+    queueMicrotask(() => {
+      if (active) setIsLoadingCategory(true);
+    });
+    fetchCategoryFeed(effectiveFilter, region)
       .then((list) => {
         if (active) setCategoryTracks(Array.isArray(list) ? list : []);
       })
       .catch((err) => {
-        console.warn(`Failed loading ${activeFilter} feed:`, err);
+        console.warn(`Failed loading ${effectiveFilter} feed:`, err);
         if (active) setCategoryTracks([]);
       })
       .finally(() => {
@@ -100,7 +104,7 @@ export function HomeView({
     return () => {
       active = false;
     };
-  }, [activeFilter, region]);
+  }, [effectiveFilter, region]);
 
   // Shelf 1: "Last Session" / Quick Jump Items
   // Strictly rendered ONLY when user actually has listening history or liked songs.
@@ -146,16 +150,11 @@ export function HomeView({
   }, [recentlyPlayed]);
 
   const [recommendedTracks, setRecommendedTracks] = useState([]);
-  const [isLoadingRecs, setIsLoadingRecs] = useState(false);
 
   useEffect(() => {
-    if (!recommendationBase) {
-      setRecommendedTracks([]);
-      return;
-    }
+    if (!recommendationBase) return;
     let active = true;
     async function loadRecommendations() {
-      setIsLoadingRecs(true);
       try {
         const query = recommendationBase.artist || recommendationBase.title;
         const res = await searchMusic(query, region);
@@ -166,15 +165,13 @@ export function HomeView({
         }
       } catch (err) {
         console.warn('Failed loading recommendations:', err);
-      } finally {
-        if (active) setIsLoadingRecs(false);
       }
     }
     loadRecommendations();
     return () => {
       active = false;
     };
-  }, [recommendationBase?.id, recommendationBase?.artist, region]);
+  }, [recommendationBase, region]);
 
   // Shelf 3: "New Releases"
   const [newReleases, setNewReleases] = useState([]);
@@ -199,10 +196,11 @@ export function HomeView({
 
 
 
-  // Shelf 5: "All-Time & Regional Chart Hits" dynamically mapped from live 20-track chart
+  // Shelf 5: Deeper regional chart hits (#7 onward so #1-#6 in Trending Songs don't duplicate on Home)
   const allTimeHits = useMemo(() => {
     const source = chartTracks.length > 0 ? chartTracks : trendingTracks;
-    return source.map((t, idx) => ({
+    const sliced = source.length > 10 ? source.slice(6) : source;
+    return sliced.map((t, idx) => ({
       id: `ath-${t.id || idx}`,
       title: t.title,
       artist: t.artist,

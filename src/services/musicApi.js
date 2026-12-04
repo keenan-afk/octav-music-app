@@ -267,7 +267,7 @@ export async function fetchArtistPortrait(artistName, region = 'ID') {
         return portrait;
       }
     }
-  } catch (e) { }
+  } catch {}
 
   // 2. Fallback to Global / US catalog if not found in local region
   if (regCode !== 'us') {
@@ -284,7 +284,7 @@ export async function fetchArtistPortrait(artistName, region = 'ID') {
           return portrait;
         }
       }
-    } catch (e) { }
+    } catch {}
   }
 
   return '';
@@ -922,7 +922,7 @@ export async function searchMusic(rawQuery, region = 'ID') {
       if (rawArtists.length === 0 && fbArtistRes.results && fbArtistRes.results.length > 0) {
         rawArtists.push(...fbArtistRes.results);
       }
-    } catch (e) { }
+    } catch {}
   }
 
   // Tier-2 Catalog Fallback: If iTunes search rate-limited (403) or returned empty, query JioSaavn catalog!
