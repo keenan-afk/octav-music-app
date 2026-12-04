@@ -148,25 +148,27 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
             </div>
 
             {/* 1-Tap Audiophile & Musician Presets Row */}
-            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1 -mx-1 px-1">
-              {Object.values(EQ_PRESETS)
-                .filter((p) => p.id !== 'custom')
-                .map((p) => {
-                  const isActive = activePreset === p.id;
-                  return (
-                    <LiquidGlassButton
-                      key={p.id}
-                      variant={isActive ? 'emerald' : 'pill'}
-                      onClick={() => handleSelectPreset(p.id)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${
-                        isActive ? 'text-black' : 'text-white/80 hover:text-white'
-                      }`}
-                    >
-                      {isActive && <Check className="w-3 h-3 stroke-[3]" />}
-                      <span>{p.name}</span>
-                    </LiquidGlassButton>
-                  );
-                })}
+            <div className="overflow-x-auto scrollbar-none py-1 -mx-1 px-1">
+              <div className="flex items-center gap-2 w-max">
+                {Object.values(EQ_PRESETS)
+                  .filter((p) => p.id !== 'custom')
+                  .map((p) => {
+                    const isActive = activePreset === p.id;
+                    return (
+                      <LiquidGlassButton
+                        key={p.id}
+                        variant={isActive ? 'emerald' : 'pill'}
+                        onClick={() => handleSelectPreset(p.id)}
+                        className={`flex-shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${
+                          isActive ? 'text-black' : 'text-white/85 hover:text-white'
+                        }`}
+                      >
+                        {isActive && <Check className="w-3 h-3 stroke-[3]" />}
+                        <span>{p.name}</span>
+                      </LiquidGlassButton>
+                    );
+                  })}
+              </div>
             </div>
 
         {/* Interactive Response Curve Visualizer */}

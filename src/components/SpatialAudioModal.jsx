@@ -288,22 +288,24 @@ export function SpatialAudioModal({ isOpen, onClose, isPlaying }) {
               </div>
 
               {/* Presets */}
-              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
-                {presetsList.map((p) => {
-                  const isSelected = activePreset === p.id;
-                  return (
-                    <LiquidGlassButton
-                      key={p.id}
-                      variant={isSelected ? 'emerald' : 'pill'}
-                      onClick={() => handlePresetSelect(p.id)}
-                      className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold ${
-                        isSelected ? 'text-black' : 'text-white/80'
-                      }`}
-                    >
-                      {p.label}
-                    </LiquidGlassButton>
-                  );
-                })}
+              <div className="overflow-x-auto scrollbar-none pb-1">
+                <div className="flex items-center gap-1.5 w-max">
+                  {presetsList.map((p) => {
+                    const isSelected = activePreset === p.id;
+                    return (
+                      <LiquidGlassButton
+                        key={p.id}
+                        variant={isSelected ? 'emerald' : 'pill'}
+                        onClick={() => handlePresetSelect(p.id)}
+                        className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                          isSelected ? 'text-black' : 'text-white/85'
+                        }`}
+                      >
+                        {p.label}
+                      </LiquidGlassButton>
+                    );
+                  })}
+                </div>
               </div>
             </LiquidSurface>
           </motion.div>

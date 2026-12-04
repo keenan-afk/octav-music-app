@@ -367,6 +367,10 @@ export function App() {
               onShowToast={showToast}
               formatTime={audio.formatTime}
               formatRemainingTime={audio.formatRemainingTime}
+              volume={audio.volume}
+              isMuted={audio.isMuted}
+              onChangeVolume={audio.setVolume}
+              onToggleMute={audio.toggleMute}
               activePlaylistTitle={currentActivePlaylist?.title || "Now Playing"}
               isFollowingArtist={followedManager.isFollowingArtist}
               onToggleFollowArtist={followedManager.toggleFollowArtist}

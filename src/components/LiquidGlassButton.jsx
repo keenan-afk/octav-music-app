@@ -66,7 +66,7 @@ export function LiquidGlassButton({
       whileHover={disabled ? undefined : { scale: 1.04 }}
       whileTap={disabled ? undefined : { scale: 0.91 }}
       transition={DROPLET_SPRING}
-      className={`relative overflow-hidden cursor-pointer select-none disabled:opacity-45 disabled:pointer-events-none ${variantClasses} ${className}`}
+      className={`relative flex-shrink-0 inline-flex items-center justify-center overflow-hidden cursor-pointer select-none disabled:opacity-45 disabled:pointer-events-none ${variantClasses} ${className}`}
       style={style}
       {...props}
     >
@@ -77,10 +77,10 @@ export function LiquidGlassButton({
         transition={{ duration: 0.16, ease: 'easeOut' }}
         className="absolute inset-0 rounded-[inherit] pointer-events-none z-0"
         style={{
-          background: `radial-gradient(90px circle at ${flash.x} ${flash.y}, rgba(255, 255, 255, 0.36), transparent 72%)`,
+          background: `radial-gradient(90px circle at ${flash.x} ${flash.y}, rgba(255, 255, 255, 0.38), transparent 72%)`,
         }}
       />
-      <span className="relative z-10 inline-flex items-center justify-center gap-1.5 w-full h-full">
+      <span className="relative z-10 inline-flex items-center justify-center gap-1.5">
         {children}
       </span>
     </motion.button>

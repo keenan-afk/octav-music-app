@@ -105,10 +105,15 @@ export function LiquidGlassSlider({
       ? 'rgba(255, 255, 255, 0.92)'
       : '#1ED760';
 
+  const thumbRestBg =
+    'linear-gradient(160deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.16) 52%, rgba(255, 255, 255, 0.3) 100%)';
+  const thumbDropletBg =
+    'linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0.18) 100%)';
+
   const thumbRestShadow =
-    'inset 0 1px 0.5px rgba(255, 255, 255, 0.95), 0 2px 6px rgba(0, 0, 0, 0.45)';
+    'inset 0 1.5px 1px rgba(255, 255, 255, 0.92), inset 0 -1px 1px rgba(255, 255, 255, 0.28), 0 0 0 0.5px rgba(255, 255, 255, 0.38), 0 4px 12px rgba(0, 0, 0, 0.45)';
   const thumbDropletShadow =
-    'inset 0 1.5px 1px rgba(255, 255, 255, 0.9), inset 0 -1.5px 2px rgba(255, 255, 255, 0.35), 0 6px 20px rgba(0, 0, 0, 0.45)';
+    'inset 0 1.8px 1.2px rgba(255, 255, 255, 0.96), inset 0 -1.5px 1.8px rgba(255, 255, 255, 0.4), inset 1.5px 0 1px rgba(255, 255, 255, 0.24), 0 0 0 0.75px rgba(255, 255, 255, 0.42), 0 8px 24px rgba(0, 0, 0, 0.5)';
 
   if (isVertical) {
     return (
@@ -126,7 +131,7 @@ export function LiquidGlassSlider({
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
         onKeyDown={handleKeyDown}
-        className={`relative w-9 h-[112px] flex items-center justify-center cursor-pointer touch-none outline-none select-none ${className}`}
+        className={`relative w-10 h-[112px] flex items-center justify-center cursor-pointer touch-none outline-none select-none ${className}`}
       >
         {/* Zero Center Reference Tick */}
         {bipolar && (
@@ -140,10 +145,10 @@ export function LiquidGlassSlider({
         <motion.div
           animate={{ width: isDragging ? 11 : 7 }}
           transition={DROPLET_SPRING}
-          className="relative h-full rounded-full bg-white/15 overflow-hidden"
+          className="relative h-full rounded-full bg-white/[0.14] overflow-hidden"
           style={{
             boxShadow:
-              'inset 1px 0 1.5px rgba(0,0,0,0.45), inset -0.5px 0 0 rgba(255,255,255,0.2)',
+              'inset 1px 0 1.5px rgba(0,0,0,0.45), inset -0.5px 0 0 rgba(255,255,255,0.22)',
           }}
         >
           <div
@@ -156,20 +161,20 @@ export function LiquidGlassSlider({
           />
         </motion.div>
 
-        {/* Morphing Clear Glass Droplet Thumb */}
+        {/* Morphing Clear Liquid Glass Capsule Thumb */}
         <motion.div
           animate={{
-            width: isDragging ? 38 : 22,
-            height: isDragging ? 24 : 14,
-            scale: isDragging ? 1.05 : 1,
+            width: isDragging ? 40 : 28,
+            height: isDragging ? 24 : 16,
+            scale: isDragging ? 1.04 : 1,
           }}
           transition={DROPLET_SPRING}
-          className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full pointer-events-none"
+          className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full pointer-events-none z-20"
           style={{
-            bottom: `${ratio * 100}%`,
-            background: isDragging ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.94)',
-            backdropFilter: isDragging ? 'blur(12px) saturate(190%)' : 'none',
-            WebkitBackdropFilter: isDragging ? 'blur(12px) saturate(190%)' : 'none',
+            bottom: `calc(${ratio * 100}% + ${(0.5 - ratio) * 14}px)`,
+            background: isDragging ? thumbDropletBg : thumbRestBg,
+            backdropFilter: isDragging ? 'blur(14px) saturate(210%) brightness(1.1)' : 'blur(10px) saturate(190%) brightness(1.06)',
+            WebkitBackdropFilter: isDragging ? 'blur(14px) saturate(210%) brightness(1.1)' : 'blur(10px) saturate(190%) brightness(1.06)',
             boxShadow: isDragging ? thumbDropletShadow : thumbRestShadow,
           }}
         />
@@ -191,16 +196,16 @@ export function LiquidGlassSlider({
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
       onKeyDown={handleKeyDown}
-      className={`group relative h-8 flex items-center cursor-pointer touch-none outline-none select-none ${className}`}
+      className={`group relative h-9 flex items-center cursor-pointer touch-none outline-none select-none ${className}`}
     >
       {/* Translucent Glass Track */}
       <motion.div
         animate={{ height: isDragging ? 10 : 6 }}
         transition={DROPLET_SPRING}
-        className="relative w-full rounded-full bg-white/15 overflow-hidden"
+        className="relative w-full rounded-full bg-white/[0.14] overflow-hidden"
         style={{
           boxShadow:
-            'inset 0 1px 1.5px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.2)',
+            'inset 0 1px 1.5px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.22)',
         }}
       >
         {bipolar && (
@@ -233,20 +238,20 @@ export function LiquidGlassSlider({
         </div>
       ))}
 
-      {/* Morphing Clear Glass Droplet Thumb */}
+      {/* Morphing Clear Liquid Glass Capsule Thumb */}
       <motion.div
         animate={{
-          width: isDragging ? 40 : 16,
-          height: isDragging ? 24 : 14,
+          width: isDragging ? 42 : 26,
+          height: isDragging ? 25 : 16,
           scale: isDragging ? 1.04 : 1,
         }}
         transition={DROPLET_SPRING}
         className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none z-30"
         style={{
-          left: `${ratio * 100}%`,
-          background: isDragging ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.94)',
-          backdropFilter: isDragging ? 'blur(12px) saturate(190%)' : 'none',
-          WebkitBackdropFilter: isDragging ? 'blur(12px) saturate(190%)' : 'none',
+          left: `calc(${ratio * 100}% + ${(0.5 - ratio) * 24}px)`,
+          background: isDragging ? thumbDropletBg : thumbRestBg,
+          backdropFilter: isDragging ? 'blur(14px) saturate(210%) brightness(1.1)' : 'blur(10px) saturate(190%) brightness(1.06)',
+          WebkitBackdropFilter: isDragging ? 'blur(14px) saturate(210%) brightness(1.1)' : 'blur(10px) saturate(190%) brightness(1.06)',
           boxShadow: isDragging ? thumbDropletShadow : thumbRestShadow,
         }}
       />

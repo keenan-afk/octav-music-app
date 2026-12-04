@@ -15,6 +15,9 @@ import {
   Sliders,
   Zap,
   ListMusic,
+  Volume2,
+  Volume1,
+  VolumeX,
 } from 'lucide-react';
 import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { LiquidSurface } from './LiquidGlassFilter';
@@ -62,6 +65,10 @@ export function NowPlayingSheet({
   onShowToast,
   formatTime,
   formatRemainingTime,
+  volume = 0.85,
+  isMuted = false,
+  onChangeVolume,
+  onToggleMute,
   activePlaylistTitle = 'Now Playing',
   isFollowingArtist,
   onToggleFollowArtist,
@@ -309,7 +316,7 @@ export function NowPlayingSheet({
             </div>
 
             {/* Primary Playback Controls Row */}
-            <div className="w-full max-w-[340px] flex items-center justify-between mb-8 px-1">
+            <div className="w-full max-w-[340px] flex items-center justify-between mb-5 px-1">
               <LiquidGlassButton
                 variant={isShuffle ? 'pill' : 'ghost'}
                 onClick={() => {
@@ -322,10 +329,10 @@ export function NowPlayingSheet({
                 title="Shuffle"
                 ariaLabel="Shuffle"
               >
-                <Shuffle className="w-5 h-5" />
-                {isShuffle && (
-                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 bg-[#1ed760] rounded-full" />
-                )}
+                <div className="flex flex-col items-center">
+                  <Shuffle className="w-5 h-5" />
+                  {isShuffle && <span className="w-1 h-1 bg-[#1ed760] rounded-full mt-0.5" />}
+                </div>
               </LiquidGlassButton>
 
               <LiquidGlassButton
@@ -382,14 +389,54 @@ export function NowPlayingSheet({
                 title="Repeat"
                 ariaLabel="Repeat mode"
               >
-                {repeatMode === 'one' ? (
-                  <Repeat1 className="w-5 h-5" />
+                <div className="flex flex-col items-center">
+                  {repeatMode === 'one' ? (
+                    <Repeat1 className="w-5 h-5" />
+                  ) : (
+                    <Repeat className="w-5 h-5" />
+                  )}
+                  {repeatMode !== 'off' && <span className="w-1 h-1 bg-[#1ed760] rounded-full mt-0.5" />}
+                </div>
+              </LiquidGlassButton>
+            </div>
+
+            {/* Volume Control Row with Morphing Liquid Glass Slider */}
+            <div className="w-full max-w-[340px] flex items-center gap-3 mb-5 px-0.5">
+              <LiquidGlassButton
+                variant="ghost"
+                onClick={onToggleMute}
+                className="w-7 h-7 rounded-full text-white/60 hover:text-white flex items-center justify-center"
+                title={isMuted ? 'Unmute' : 'Mute'}
+                ariaLabel={isMuted ? 'Unmute volume' : 'Mute volume'}
+              >
+                {isMuted || volume === 0 ? (
+                  <VolumeX className="w-4 h-4 text-white/70" />
+                ) : volume < 0.5 ? (
+                  <Volume1 className="w-4 h-4 text-white/75" />
                 ) : (
-                  <Repeat className="w-5 h-5" />
+                  <Volume2 className="w-4 h-4 text-white/75" />
                 )}
-                {repeatMode !== 'off' && (
-                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 bg-[#1ed760] rounded-full" />
-                )}
+              </LiquidGlassButton>
+
+              <LiquidGlassSlider
+                min={0}
+                max={1}
+                step={0.01}
+                value={isMuted ? 0 : volume}
+                fillColor="white"
+                onChange={(val) => onChangeVolume?.(val)}
+                ariaLabel="Volume"
+                className="flex-1"
+              />
+
+              <LiquidGlassButton
+                variant="ghost"
+                onClick={() => onChangeVolume?.(1)}
+                className="w-7 h-7 rounded-full text-white/60 hover:text-white flex items-center justify-center"
+                title="Max volume"
+                ariaLabel="Set volume to max"
+              >
+                <Volume2 className="w-4 h-4" />
               </LiquidGlassButton>
             </div>
 

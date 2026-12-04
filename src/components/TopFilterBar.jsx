@@ -1,4 +1,5 @@
 import React from 'react';
+import { Globe } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { LiquidGlassButton } from './LiquidGlassButton';
 
@@ -36,7 +37,7 @@ export function TopFilterBar({
         {/* User Profile Avatar with Presence Ring */}
         <button
           onClick={onProfileClick}
-          className="relative flex-shrink-0 w-8 h-8 rounded-full overflow-hidden p-0.5 group active:scale-95 transition-transform cursor-pointer"
+          className="relative flex-shrink-0 w-8 h-8 rounded-full p-0.5 group active:scale-95 transition-transform cursor-pointer"
           title={isAuthenticated ? displayName : "Account Profile"}
         >
           <div
@@ -92,10 +93,10 @@ export function TopFilterBar({
           className="px-3 py-1.5 rounded-full group"
           title={`Switch catalog region (Current: ${region === 'ID' ? 'Indonesia' : 'Global'})`}
         >
+          <Globe className="w-3.5 h-3.5 text-[#1ED760]" />
           <span className="text-[11px] font-black text-white tracking-wide">
-            {region === 'ID' ? '🇮🇩 ID' : '🌐 Global'}
+            {region === 'ID' ? 'ID' : 'Global'}
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#1ED760]" />
         </LiquidGlassButton>
       </div>
     </div>
