@@ -151,12 +151,19 @@ export function NowPlayingSheet({
   );
 
   const handleScrubStart = (e) => {
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     setIsScrubbing(true);
     handleScrubMove(e);
   };
 
-  const handleScrubEnd = () => {
+  const handleScrubEnd = (e) => {
     if (isScrubbing) {
+      try {
+        if (e?.pointerId != null) e.currentTarget?.releasePointerCapture?.(e.pointerId);
+      } catch {}
       onSeekTo(scrubValue);
       setIsScrubbing(false);
     }
@@ -321,10 +328,10 @@ export function NowPlayingSheet({
         <div className="w-full max-w-[340px] mb-4">
           <div
             ref={progressBarRef}
-            onMouseDown={handleScrubStart}
-            onTouchStart={handleScrubStart}
-            onMouseMove={isScrubbing ? handleScrubMove : undefined}
-            onTouchMove={isScrubbing ? handleScrubMove : undefined}
+            onPointerDown={handleScrubStart}
+            onPointerMove={isScrubbing ? handleScrubMove : undefined}
+            onPointerUp={handleScrubEnd}
+            onPointerCancel={handleScrubEnd}
             className="group relative h-8 flex items-center cursor-pointer touch-none"
           >
             {/* Recessed Glass Track Groove */}
@@ -372,22 +379,22 @@ export function NowPlayingSheet({
 
             {/* Refractive Liquid Glass Capsule Thumb */}
             <div
-              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none transition-[width,height,background,box-shadow] duration-200 ease-out"
+              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full pointer-events-none transition-[width,height,background,box-shadow] duration-200 ease-out ${
+                isScrubbing ? 'lg-glass-lens lg-glass-lens-active' : ''
+              }`}
               style={{
                 left: `${currentRatio * 100}%`,
-                width: isScrubbing ? '30px' : '20px',
-                height: isScrubbing ? '18px' : '12px',
-                background: isScrubbing
-                  ? 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.12) 55%, rgba(255,255,255,0.24) 100%)'
-                  : 'linear-gradient(155deg, rgba(255,255,255,0.98) 0%, rgba(235,240,245,0.88) 100%)',
-                backdropFilter: isScrubbing ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
-                WebkitBackdropFilter: isScrubbing ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
-                border: isScrubbing
-                  ? '1px solid rgba(255, 255, 255, 0.85)'
-                  : '1px solid rgba(255, 255, 255, 0.95)',
-                boxShadow: isScrubbing
-                  ? 'inset 0 1.5px 1px rgba(255,255,255,0.9), inset 0 -1px 1px rgba(56,189,248,0.3), 0 0 18px rgba(30,215,96,0.5), 0 6px 14px rgba(0,0,0,0.6)'
-                  : 'inset 0 1px 0.8px rgba(255,255,255,1), 0 2px 10px rgba(0,0,0,0.65)',
+                width: isScrubbing ? '38px' : '24px',
+                height: isScrubbing ? '22px' : '13px',
+                ...(isScrubbing
+                  ? {}
+                  : {
+                      background:
+                        'linear-gradient(155deg, rgba(255,255,255,0.98) 0%, rgba(235,240,245,0.88) 100%)',
+                      border: '1px solid rgba(255, 255, 255, 0.95)',
+                      boxShadow:
+                        'inset 0 1.2px 0.8px rgba(255,255,255,1), inset 0 -1px 0.8px rgba(0,0,0,0.16), 0 2px 10px rgba(0,0,0,0.65)',
+                    }),
               }}
             />
           </div>

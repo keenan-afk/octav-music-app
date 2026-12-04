@@ -127,22 +127,22 @@ export function LiquidSlider({
 
       {/* Refractive Liquid Glass Capsule Thumb */}
       <div
-        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none transition-[transform,width,height,background,box-shadow] duration-200 ease-out rounded-full"
+        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none transition-[transform,width,height,background,box-shadow] duration-200 ease-out rounded-full ${
+          isDragging ? 'lg-glass-lens lg-glass-lens-active' : ''
+        }`}
         style={{
           left: `${ratio * 100}%`,
-          width: isDragging ? '28px' : '22px',
-          height: isDragging ? '18px' : '13px',
-          background: isDragging
-            ? 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.22) 100%)'
-            : 'linear-gradient(155deg, rgba(255,255,255,0.96) 0%, rgba(226,232,240,0.88) 100%)',
-          backdropFilter: isDragging ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
-          WebkitBackdropFilter: isDragging ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
-          border: isDragging
-            ? '1px solid rgba(255, 255, 255, 0.82)'
-            : '1px solid rgba(255, 255, 255, 0.9)',
-          boxShadow: isDragging
-            ? 'inset 0 1.5px 1px rgba(255,255,255,0.85), inset 0 -1px 1px rgba(56,189,248,0.3), 0 0 16px rgba(30,215,96,0.45), 0 6px 14px rgba(0,0,0,0.6)'
-            : 'inset 0 1px 0.8px rgba(255,255,255,1), 0 2px 8px rgba(0,0,0,0.55)',
+          width: isDragging ? '38px' : '24px',
+          height: isDragging ? '22px' : '14px',
+          ...(isDragging
+            ? {}
+            : {
+                background:
+                  'linear-gradient(155deg, rgba(255,255,255,0.98) 0%, rgba(226,232,240,0.88) 100%)',
+                border: '1px solid rgba(255, 255, 255, 0.92)',
+                boxShadow:
+                  'inset 0 1.2px 0.8px rgba(255,255,255,1), inset 0 -1px 0.8px rgba(0,0,0,0.16), 0 2px 10px rgba(0,0,0,0.6)',
+              }),
         }}
       />
     </div>
@@ -268,22 +268,22 @@ export function LiquidVerticalSlider({
 
       {/* Horizontal Refractive Liquid Glass Knob */}
       <div
-        className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 pointer-events-none transition-[transform,width,height,background,box-shadow] duration-200 ease-out rounded-full"
+        className={`absolute left-1/2 -translate-x-1/2 translate-y-1/2 pointer-events-none transition-[transform,width,height,background,box-shadow] duration-200 ease-out rounded-full ${
+          isDragging ? 'lg-glass-lens lg-glass-lens-active' : ''
+        }`}
         style={{
           bottom: `${ratio * 100}%`,
-          width: isDragging ? '28px' : '24px',
-          height: isDragging ? '18px' : '14px',
-          background: isDragging
-            ? 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.12) 55%, rgba(255,255,255,0.22) 100%)'
-            : 'linear-gradient(155deg, rgba(255,255,255,0.95) 0%, rgba(226,232,240,0.86) 100%)',
-          backdropFilter: isDragging ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
-          WebkitBackdropFilter: isDragging ? 'blur(10px) saturate(210%) brightness(1.25)' : 'none',
-          border: isDragging
-            ? '1px solid rgba(255,255,255,0.85)'
-            : '1px solid rgba(255,255,255,0.9)',
-          boxShadow: isDragging
-            ? 'inset 0 1.5px 1px rgba(255,255,255,0.85), inset 0 -1px 1px rgba(56,189,248,0.3), 0 0 16px rgba(30,215,96,0.48), 0 4px 12px rgba(0,0,0,0.6)'
-            : 'inset 0 1px 0.8px rgba(255,255,255,1), 0 3px 10px rgba(0,0,0,0.6)',
+          width: isDragging ? '36px' : '26px',
+          height: isDragging ? '22px' : '14px',
+          ...(isDragging
+            ? {}
+            : {
+                background:
+                  'linear-gradient(155deg, rgba(255,255,255,0.96) 0%, rgba(226,232,240,0.86) 100%)',
+                border: '1px solid rgba(255,255,255,0.92)',
+                boxShadow:
+                  'inset 0 1.2px 0.8px rgba(255,255,255,1), inset 0 -1px 0.8px rgba(0,0,0,0.16), 0 3px 10px rgba(0,0,0,0.6)',
+              }),
         }}
       />
     </div>
@@ -291,37 +291,105 @@ export function LiquidVerticalSlider({
 }
 
 /**
- * Liquid Glass Capsule Switch (Kyant0 / Auvalys Backdrop Toggle).
+ * Liquid Glass Capsule Switch with horizontal drag & clear-lens press effect (Kyant0 / Auvalys).
  */
 export function LiquidToggle({ checked = false, onChange, ariaLabel = 'Toggle' }) {
+  const switchRef = useRef(null);
+  const dragStateRef = useRef({ active: false, startX: 0, moved: false });
+  const [isPressed, setIsPressed] = useState(false);
+  const [dragChecked, setDragChecked] = useState(null);
+
+  const effectiveChecked = dragChecked !== null ? dragChecked : checked;
+
+  const handlePointerDown = (e) => {
+    dragStateRef.current = { active: true, startX: e.clientX, moved: false };
+    setIsPressed(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePointerMove = (e) => {
+    if (!dragStateRef.current.active || !switchRef.current) return;
+    if (Math.abs(e.clientX - dragStateRef.current.startX) > 6) {
+      dragStateRef.current.moved = true;
+    }
+    if (dragStateRef.current.moved) {
+      const rect = switchRef.current.getBoundingClientRect();
+      setDragChecked(e.clientX - rect.left >= rect.width / 2);
+    }
+  };
+
+  const handlePointerUp = (e) => {
+    if (!dragStateRef.current.active) return;
+    const wasMoved = dragStateRef.current.moved;
+    const nextState = dragChecked;
+    dragStateRef.current.active = false;
+    setIsPressed(false);
+    setDragChecked(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+
+    if (wasMoved && nextState !== null) {
+      if (nextState !== checked) onChange?.();
+    } else {
+      onChange?.();
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      onChange?.();
+    }
+  };
+
   return (
     <button
+      ref={switchRef}
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
-      onClick={onChange}
-      className="relative w-12 h-7 rounded-full transition-all duration-300 cursor-pointer p-0.5 flex items-center active:scale-95"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onKeyDown={handleKeyDown}
+      className="relative w-14 h-8 rounded-full transition-all duration-300 cursor-pointer p-0.5 flex items-center touch-none select-none"
       style={{
-        background: checked
+        background: effectiveChecked
           ? 'linear-gradient(145deg, #2ee872 0%, #1ed760 55%, #139b43 100%)'
           : 'linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.06) 100%)',
-        boxShadow: checked
-          ? 'inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -1px 1px rgba(0,0,0,0.22), 0 0 16px rgba(30,215,96,0.45)'
+        boxShadow: effectiveChecked
+          ? 'inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -1px 1px rgba(0,0,0,0.22), 0 0 18px rgba(30,215,96,0.48)'
           : 'inset 0 1.5px 3px rgba(0,0,0,0.55), inset 0 -1px 0.5px rgba(255,255,255,0.18)',
-        border: checked ? '1px solid rgba(255,255,255,0.45)' : '1px solid rgba(255,255,255,0.12)',
+        border: effectiveChecked
+          ? '1px solid rgba(255,255,255,0.48)'
+          : '1px solid rgba(255,255,255,0.12)',
       }}
     >
       <div
-        className={`h-[22px] w-[26px] rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          checked ? 'translate-x-[17px]' : 'translate-x-0'
+        className={`h-[26px] rounded-full transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isPressed ? 'w-[34px] lg-glass-lens lg-glass-lens-active' : 'w-[30px]'
+        } ${
+          effectiveChecked
+            ? isPressed
+              ? 'translate-x-[16px]'
+              : 'translate-x-[20px]'
+            : 'translate-x-0'
         }`}
-        style={{
-          background:
-            'linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(235,242,248,0.88) 100%)',
-          boxShadow:
-            'inset 0 1.5px 1px rgba(255,255,255,1), inset 0 -1px 1px rgba(0,0,0,0.15), 0 3px 10px rgba(0,0,0,0.45)',
-        }}
+        style={
+          isPressed
+            ? undefined
+            : {
+                background:
+                  'linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(235,242,248,0.88) 100%)',
+                boxShadow:
+                  'inset 0 1.5px 1px rgba(255,255,255,1), inset 0 -1px 1px rgba(0,0,0,0.15), 0 3px 10px rgba(0,0,0,0.45)',
+              }
+        }
       />
     </button>
   );
