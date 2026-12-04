@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Play, Sparkles, Flame, Loader2 } from 'lucide-react';
 import { TopFilterBar } from './TopFilterBar';
 import { QuickJumpGrid } from './QuickJumpGrid';
@@ -6,11 +6,14 @@ import { HorizontalShelf } from './HorizontalShelf';
 import { SmartArtwork } from './SmartArtwork';
 import { useAuth } from '../context/useAuth';
 import {
-  searchMusic,
   fetchTrendingTracks,
   fetchNewReleases,
   fetchTopCharts,
   fetchCategoryFeed,
+  fetchSmartRadioRecommendations,
+  dedupeTracks,
+  getTrackKey,
+  getTrackDedupeKey,
 } from '../services/musicApi';
 import { getRecapEventStatus } from '../services/statsService';
 
@@ -154,9 +157,12 @@ export function HomeView({
     }
 
     const limit = items.length > 0 ? 7 : 8;
-    const actualRecents = recentlyPlayed.slice(0, limit);
-
-    actualRecents.forEach((t) => {
+    const seenKeys = new Set();
+    for (const t of recentlyPlayed) {
+      if (items.length >= limit + (likedTracks.length > 0 ? 1 : 0)) break;
+      const dKey = getTrackDedupeKey(t);
+      if (dKey && seenKeys.has(dKey)) continue;
+      if (dKey) seenKeys.add(dKey);
       items.push({
         id: t.id,
         title: t.title,
@@ -165,29 +171,43 @@ export function HomeView({
         type: 'Track',
         trackData: t,
       });
-    });
+    }
 
     return items;
   }, [recentlyPlayed, likedTracks]);
 
-  // Shelf 2: "More Like [Track Name]" (Only for users with listening history)
+  // Shelf 2: "More Like [Track Name]" (Live vibe-matched radio excluding recent history & liked duplicates)
   const recommendationBase = useMemo(() => {
     return recentlyPlayed.length > 0 ? recentlyPlayed[0] : null;
   }, [recentlyPlayed]);
 
   const [recommendedTracks, setRecommendedTracks] = useState([]);
+  const recentHistoryRef = useRef(recentlyPlayed);
+  useEffect(() => {
+    recentHistoryRef.current = recentlyPlayed;
+  }, [recentlyPlayed]);
 
   useEffect(() => {
-    if (!recommendationBase) return;
     let active = true;
+    if (!recommendationBase) {
+      queueMicrotask(() => {
+        if (active) setRecommendedTracks([]);
+      });
+      return () => {
+        active = false;
+      };
+    }
     async function loadRecommendations() {
       try {
-        const query = recommendationBase.artist || recommendationBase.title;
-        const res = await searchMusic(query, region);
-        const trackList = res?.tracks || (Array.isArray(res) ? res : []);
-        if (active && trackList.length > 0) {
-          const filtered = trackList.filter((t) => t.id !== recommendationBase.id).slice(0, 8);
-          setRecommendedTracks(filtered.length > 0 ? filtered : trackList.slice(0, 8));
+        const historyBlacklist = new Set();
+        for (const t of recentHistoryRef.current || []) {
+          if (t?.id) historyBlacklist.add(t.id);
+          historyBlacklist.add(getTrackKey(t));
+          historyBlacklist.add(getTrackDedupeKey(t));
+        }
+        const recs = await fetchSmartRadioRecommendations(recommendationBase, historyBlacklist, region);
+        if (active) {
+          setRecommendedTracks(dedupeTracks(recs).slice(0, 8));
         }
       } catch (err) {
         console.warn('Failed loading recommendations:', err);
@@ -222,16 +242,17 @@ export function HomeView({
 
 
 
-  // Shelf 5: Deeper regional chart hits (#7 onward so #1-#6 in Trending Songs don't duplicate on Home)
+  // Shelf 5: Deeper regional chart hits (#7 onward so #1-#6 in Trending Songs never duplicate on Home)
   const allTimeHits = useMemo(() => {
-    const source = chartTracks.length > 0 ? chartTracks : trendingTracks;
-    const sliced = source.length > 10 ? source.slice(6) : source;
+    const source = dedupeTracks(chartTracks.length > 0 ? chartTracks : trendingTracks);
+    if (source.length <= 6) return [];
+    const sliced = source.slice(6);
     return sliced.map((t, idx) => ({
       id: `ath-${t.id || idx}`,
       title: t.title,
       artist: t.artist,
       cover: t.cover,
-      subtitle: `${t.artist} • #${t.rank || idx + 1} Hit`,
+      subtitle: `${t.artist} • #${t.rank || idx + 7} Hit`,
       trackData: t,
     }));
   }, [chartTracks, trendingTracks]);
@@ -314,9 +335,9 @@ export function HomeView({
   }, [isAcoustic, isLoadingCategory, categoryTracks, allTimeHits, region]);
 
   const trendingDisplayTracks = useMemo(() => {
-    if (isTrending && categoryTracks.length > 0) return categoryTracks;
-    if (chartTracks.length > 0) return chartTracks;
-    return trendingTracks;
+    if (isTrending && categoryTracks.length > 0) return dedupeTracks(categoryTracks);
+    if (chartTracks.length > 0) return dedupeTracks(chartTracks);
+    return dedupeTracks(trendingTracks);
   }, [isTrending, categoryTracks, chartTracks, trendingTracks]);
 
   return (

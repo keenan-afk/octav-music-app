@@ -4,7 +4,7 @@ import { Play, Pause, MoreVertical, Flame, TrendingUp, Heart } from 'lucide-reac
 import { SmartArtwork } from './SmartArtwork';
 import { LiquidGlassButton } from './LiquidGlassButton';
 import { LIQUID_SPRING } from '../utils/motionConfig';
-import { fetchTopCharts } from '../services/musicApi';
+import { fetchTopCharts, dedupeTracks } from '../services/musicApi';
 
 /**
  * TopChartsView
@@ -48,7 +48,7 @@ export function TopChartsView({
       try {
         const list = await fetchTopCharts(activeRegionCode, 50);
         if (active) {
-          setTracks(list);
+          setTracks(dedupeTracks(list));
         }
       } catch (err) {
         console.warn('TopCharts load error:', err);

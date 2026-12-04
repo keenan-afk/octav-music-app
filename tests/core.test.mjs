@@ -27,6 +27,10 @@ const {
   fetchTrendingTracks,
   getStreamCacheKey,
   pickBestStreamCandidate,
+  resolveAudioStream,
+  dedupeTracks,
+  getTrackDedupeKey,
+  fetchSmartRadioRecommendations,
 } = await import('../src/services/musicApi.js');
 
 const {
@@ -363,6 +367,141 @@ test('musicApi fetchCategoryFeed Acoustic separates Global US catalog from ID In
       requestedTerms.ID.some((t) => t.toLowerCase().includes('payung teduh')),
       'ID Acoustic should include Indonesian acoustic catalog'
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('pickBestStreamCandidate enforces strict ±20s duration, <60s rejection, variant blocks, and single-token artist safety', () => {
+  // 1. Reject <60s clip and ±20s duration deviation
+  const durationPool = [
+    {
+      name: 'Wonderwall',
+      subtitle: 'Oasis',
+      primaryArtists: 'Oasis',
+      duration: 45,
+      downloadUrl: [{ quality: '320kbps', link: 'https://aac.saavncdn.com/015/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_320.mp4' }],
+    },
+    {
+      name: 'Wonderwall',
+      subtitle: 'Oasis',
+      primaryArtists: 'Oasis',
+      duration: 300,
+      downloadUrl: [{ quality: '320kbps', link: 'https://aac.saavncdn.com/015/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_320.mp4' }],
+    },
+  ];
+  assert.equal(pickBestStreamCandidate(durationPool, 'Wonderwall', 'Oasis', 258), null);
+
+  // 2. Reject 8D Audio and Sped Up variants unless requested
+  const variantPool = [
+    {
+      name: 'Night Changes (Sped Up)',
+      subtitle: 'One Direction',
+      primaryArtists: 'One Direction',
+      duration: 226,
+      downloadUrl: [{ quality: '320kbps', link: 'https://aac.saavncdn.com/015/cccccccccccccccccccccccccccccccc_320.mp4' }],
+    },
+    {
+      name: 'Night Changes [8D Audio]',
+      subtitle: 'One Direction',
+      primaryArtists: 'One Direction',
+      duration: 226,
+      downloadUrl: [{ quality: '320kbps', link: 'https://aac.saavncdn.com/015/dddddddddddddddddddddddddddddddd_320.mp4' }],
+    },
+  ];
+  assert.equal(pickBestStreamCandidate(variantPool, 'Night Changes', 'One Direction', 226), null);
+
+  // 3. Reject single-token artist collision ("Noah Cyrus" when target is "NOAH")
+  const artistCollisionPool = [
+    {
+      name: 'Separuh Aku',
+      subtitle: 'Noah Cyrus',
+      primaryArtists: 'Noah Cyrus',
+      duration: 268,
+      downloadUrl: [{ quality: '320kbps', link: 'https://aac.saavncdn.com/015/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee_320.mp4' }],
+    },
+  ];
+  assert.equal(pickBestStreamCandidate(artistCollisionPool, 'Separuh Aku', 'NOAH', 268), null);
+});
+
+test('resolveAudioStream aborts immediately via AbortSignal', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const url = await resolveAudioStream('Separuh Aku', 'NOAH', 'https://fallback.example/preview.m4a', 268, {
+    signal: controller.signal,
+  });
+  assert.equal(url, '');
+});
+
+test('dedupeTracks & getTrackDedupeKey eliminate remaster/live duplicates and banned slop', () => {
+  const raw = [
+    { id: '1', title: 'Dan... (Remastered 2020)', artist: 'Sheila On 7', cover: 'http://cdn.example.com/100x100bb.jpg' },
+    { id: '2', title: 'Dan...', artist: 'Sheila On 7', cover: 'https://cdn.example.com/600x600bb.jpg' },
+    { id: '3', title: 'Dan (Karaoke Version)', artist: 'Karaoke Stars', cover: 'https://cdn.example.com/x.jpg' },
+  ];
+  const deduped = dedupeTracks(raw);
+  assert.equal(deduped.length, 1);
+  assert.equal(deduped[0].cover, 'https://cdn.example.com/600x600bb.jpg');
+  assert.equal(
+    getTrackDedupeKey({ title: 'Dan... (Remastered 2020)', artist: 'Sheila On 7' }),
+    getTrackDedupeKey({ title: 'Dan...', artist: 'Sheila On 7' })
+  );
+});
+
+test('fetchSmartRadioRecommendations excludes blacklisted history and prevents consecutive same-artist spam', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const str = String(url);
+    const termMatch = str.match(/[?&]term=([^&]+)/);
+    const term = decodeURIComponent(termMatch ? termMatch[1] : '').replace(/\+/g, ' ');
+    const artist = term || 'Peer';
+    return {
+      ok: true,
+      json: async () => ({
+        results: [
+          {
+            wrapperType: 'track',
+            kind: 'song',
+            trackId: `${artist}-1`,
+            trackName: `${artist} Hit One`,
+            artistName: artist,
+            collectionName: 'Studio Album',
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg',
+            trackTimeMillis: 230000,
+            primaryGenreName: 'Rock',
+            previewUrl: 'https://audio.example.com/a.m4a',
+          },
+          {
+            wrapperType: 'track',
+            kind: 'song',
+            trackId: `${artist}-2`,
+            trackName: `${artist} Hit Two`,
+            artistName: artist,
+            collectionName: 'Studio Album 2',
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg',
+            trackTimeMillis: 240000,
+            primaryGenreName: 'Rock',
+            previewUrl: 'https://audio.example.com/b.m4a',
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const seed = { id: 'seed-so7', title: 'Dan...', artist: 'Sheila On 7', genre: 'Rock' };
+    const blacklist = new Set(['dewa19hitone__dewa19']);
+    const recs = await fetchSmartRadioRecommendations(seed, blacklist, 'ID');
+    assert.ok(recs.length > 0, 'Should return recommendations');
+    assert.equal(recs.some((t) => t.id === 'seed-so7'), false, 'Seed must be blacklisted');
+    assert.equal(recs.some((t) => getTrackDedupeKey(t) === 'dewa19hitone__dewa19'), false, 'Blacklisted track must stay excluded');
+    for (let i = 1; i < recs.length; i++) {
+      assert.notEqual(
+        recs[i].artist.toLowerCase(),
+        recs[i - 1].artist.toLowerCase(),
+        'Must not place same artist consecutively'
+      );
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }

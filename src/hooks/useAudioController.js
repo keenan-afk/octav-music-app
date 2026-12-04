@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { REAL_INITIAL_TRACKS } from '../data/mockTracks';
 import { fetchSyncedLyrics } from '../services/lyricsApi';
 import { audioEqualizer } from '../services/audioEqualizer';
 import {
@@ -294,7 +293,9 @@ export function useAudioController(user = null, region = 'ID') {
   const handlePrevTrackRef = useRef();
   const seekToRef = useRef();
   const isManualPauseRef = useRef(false);
+  const isTrackSwitchingRef = useRef(false);
   const playRequestSeqRef = useRef(0);
+  const playAbortControllerRef = useRef(null);
   const prefetchedNextTrackIdRef = useRef(null);
 
   const currentTrackRef = useRef(currentTrack);
@@ -547,6 +548,7 @@ export function useAudioController(user = null, region = 'ID') {
 
     const handlePause = () => {
       flushListeningStats();
+      if (isTrackSwitchingRef.current) return;
       if (isManualPauseRef.current) {
         isManualPauseRef.current = false;
         return;
@@ -613,6 +615,7 @@ export function useAudioController(user = null, region = 'ID') {
 
     return () => {
       flushListeningStats();
+      playAbortControllerRef.current?.abort();
       if (fadeTimerRef.current) {
         clearInterval(fadeTimerRef.current);
         fadeTimerRef.current = null;
@@ -680,17 +683,18 @@ export function useAudioController(user = null, region = 'ID') {
   // Compute session blacklist: current track + last 40 played tracks FIFO + all tracks sitting in queue
   const getSessionPlayedKeys = useCallback(() => {
     const keys = new Set();
-    if (currentTrack) {
-      if (currentTrack.id) keys.add(currentTrack.id);
-      keys.add(getTrackKey(currentTrack));
-      keys.add(getTrackDedupeKey(currentTrack));
+    const cur = currentTrackRef.current || currentTrack;
+    if (cur) {
+      if (cur.id) keys.add(cur.id);
+      keys.add(getTrackKey(cur));
+      keys.add(getTrackDedupeKey(cur));
     }
     playedHistoryRef.current.forEach((t) => {
       if (t.id) keys.add(t.id);
       if (t.key) keys.add(t.key);
       if (t.dedupeKey) keys.add(t.dedupeKey);
     });
-    playlistQueue.forEach((t) => {
+    (playlistQueueRef.current || playlistQueue).forEach((t) => {
       if (t.id) keys.add(t.id);
       keys.add(getTrackKey(t));
       keys.add(getTrackDedupeKey(t));
@@ -702,33 +706,46 @@ export function useAudioController(user = null, region = 'ID') {
   // Smart Auto-Queue (Infinite Non-Repeating Radio Engine):
   // When approaching or reaching end of queue, fetch curated peer tracks and append automatically
   const triggerAutoQueue = useCallback(
-    async (seed = currentTrack, autoPlayNext = false) => {
-      // NEVER append recommendations into user playlists, albums, or finite queues!
-      if (isFinitePlaylistRef.current) return;
+    async (seed = currentTrackRef.current, autoPlayNext = false, force = false) => {
+      if (isFinitePlaylistRef.current && !force) return;
       if (isFetchingRadioRef.current || !seed) return;
       isFetchingRadioRef.current = true;
       try {
         const blacklist = getSessionPlayedKeys();
         const recs = await fetchSmartRadioRecommendations(seed, blacklist, region || 'ID');
         if (recs && recs.length > 0) {
-          let newlyAppended = [];
-          setPlaylistQueue((prev) => {
-            const existingIds = new Set(prev.map((t) => t.id));
-            const existingKeys = new Set(prev.map((t) => getTrackKey(t)));
-            const existingDedupes = new Set(prev.map((t) => getTrackDedupeKey(t)));
-            const fresh = recs.filter(
-              (t) =>
-                !existingIds.has(t.id) &&
-                !existingKeys.has(getTrackKey(t)) &&
-                !existingDedupes.has(getTrackDedupeKey(t))
-            );
-            newlyAppended = fresh;
-            return fresh.length > 0 ? [...prev, ...fresh] : prev;
-          });
+          // Compute fresh items synchronously against live queue ref so React batching never loses autoPlayNext
+          const livePrev = playlistQueueRef.current || [];
+          const existingIds = new Set(livePrev.map((t) => t.id));
+          const existingKeys = new Set(livePrev.map((t) => getTrackKey(t)));
+          const existingDedupes = new Set(livePrev.map((t) => getTrackDedupeKey(t)));
+          const fresh = recs.filter(
+            (t) =>
+              !existingIds.has(t.id) &&
+              !existingKeys.has(getTrackKey(t)) &&
+              !existingDedupes.has(getTrackDedupeKey(t))
+          );
 
-          // If autoPlayNext requested (queue ended without repeat), seamlessly start next recommendation
-          if (autoPlayNext && newlyAppended.length > 0) {
-            playTrackRef.current?.(newlyAppended[0], undefined, true);
+          if (fresh.length > 0) {
+            setPlaylistQueue((prev) => {
+              const pIds = new Set(prev.map((t) => t.id));
+              const pKeys = new Set(prev.map((t) => getTrackKey(t)));
+              const pDedupes = new Set(prev.map((t) => getTrackDedupeKey(t)));
+              const filtered = fresh.filter(
+                (t) =>
+                  !pIds.has(t.id) &&
+                  !pKeys.has(getTrackKey(t)) &&
+                  !pDedupes.has(getTrackDedupeKey(t))
+              );
+              return filtered.length > 0 ? [...prev, ...filtered] : prev;
+            });
+          }
+
+          if (autoPlayNext && fresh.length > 0) {
+            playTrackRef.current?.(fresh[0], undefined, true);
+          } else if (autoPlayNext) {
+            setIsLoading(false);
+            setIsPlaying(false);
           }
         } else if (autoPlayNext) {
           setIsLoading(false);
@@ -744,12 +761,12 @@ export function useAudioController(user = null, region = 'ID') {
         isFetchingRadioRef.current = false;
       }
     },
-    [currentTrack, getSessionPlayedKeys, region]
+    [getSessionPlayedKeys, region]
   );
 
   // Play specific track by object (100% Full Streams, Zero Cutoff)
   const playTrack = useCallback(
-    async (track, queue, fromEnded = false) => {
+    async (track, queue, fromEnded = false, options = {}) => {
       if (!track) return;
       const audio = audioRef.current;
 
@@ -761,7 +778,6 @@ export function useAudioController(user = null, region = 'ID') {
           (currentTrack.title?.toLowerCase() === track.title?.toLowerCase() &&
             currentTrack.artist?.toLowerCase() === track.artist?.toLowerCase()))
       ) {
-        // If audio has error, has no src, or is stalled: DON'T just toggle, re-fetch stream!
         if (!audio || !audio.src || audio.error || !isPlayingRef.current) {
           // Re-resolve stream below!
         } else {
@@ -770,8 +786,21 @@ export function useAudioController(user = null, region = 'ID') {
         }
       }
 
-      // 1. Immediately update active track info and capture monotonic request token
+      // 1. Cancel any previous in-flight stream/lyrics requests and halt old audio immediately
+      playAbortControllerRef.current?.abort();
+      const abortController = new AbortController();
+      playAbortControllerRef.current = abortController;
+      const { signal } = abortController;
+
       const requestId = ++playRequestSeqRef.current;
+      if (audio && audio.src && currentTrackRef.current?.id !== track.id) {
+        isTrackSwitchingRef.current = true;
+        try {
+          audio.pause();
+        } catch {}
+        isTrackSwitchingRef.current = false;
+      }
+
       setCurrentTrack(track);
       setIsPlaying(true);
       setIsLoading(true); // Buffering spinner indicator while stream resolves
@@ -786,7 +815,7 @@ export function useAudioController(user = null, region = 'ID') {
       let seededQueue = queue && Array.isArray(queue) && queue.length > 0 ? queue : null;
       if (seededQueue) {
         setPlaylistQueue(seededQueue);
-        isFinitePlaylistRef.current = seededQueue.length > 1;
+        isFinitePlaylistRef.current = Boolean(options?.isFinite);
       } else if (
         playlistQueueRef.current.length === 0 ||
         !playlistQueueRef.current.some((t) => t.id === track.id)
@@ -810,7 +839,7 @@ export function useAudioController(user = null, region = 'ID') {
 
       // Add to recently played (deduplicated)
       setRecentlyPlayed((prev) => {
-        const filtered = prev.filter((t) => t.id !== track.id);
+        const filtered = prev.filter((t) => t.id !== track.id && getTrackDedupeKey(t) !== dKey);
         return [track, ...filtered].slice(0, 25);
       });
 
@@ -824,15 +853,17 @@ export function useAudioController(user = null, region = 'ID') {
         playCounted: false,
       };
 
-      // Fetch real synced lyrics from LRCLIB concurrently
+      // Fetch real synced lyrics from LRCLIB concurrently (request-guarded)
       fetchSyncedLyrics(
         track.artist,
         track.title,
-        track.duration || 210
+        track.duration || 210,
+        signal
       )
         .then(({ syncedLyrics, plainLyrics }) => {
+          if (playRequestSeqRef.current !== requestId || signal.aborted) return;
           setCurrentTrack((prev) =>
-            prev.id === track.id
+            prev && prev.id === track.id
               ? {
                 ...prev,
                 lyrics: syncedLyrics || [],
@@ -884,20 +915,19 @@ export function useAudioController(user = null, region = 'ID') {
       try {
         if (!targetStreamUrl || track.isOfflineCached || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
           const offlineBlobUrl = await getOfflineTrackUrl(track.id);
-          if (playRequestSeqRef.current !== requestId) return;
+          if (playRequestSeqRef.current !== requestId || signal.aborted) return;
           if (offlineBlobUrl) {
             activeBlobUrlRef.current = offlineBlobUrl;
             targetStreamUrl = offlineBlobUrl;
           }
         }
         if (!targetStreamUrl) {
-          // Generous race timeout: allow 7500ms on user click, 5500ms on background/ended transition to prevent mid-song hot-swap cuts
           const timeoutMs = fromEnded ? 5500 : 7500;
           const resolved = await Promise.race([
-            resolveFullAudioStream(track),
+            resolveFullAudioStream(track, { signal }),
             new Promise((res) => setTimeout(() => res(''), timeoutMs)),
           ]);
-          if (playRequestSeqRef.current !== requestId) return;
+          if (playRequestSeqRef.current !== requestId || signal.aborted) return;
           if (
             resolved &&
             !resolved.includes('itunes.apple.com') &&
@@ -908,7 +938,7 @@ export function useAudioController(user = null, region = 'ID') {
           }
         }
 
-        if (playRequestSeqRef.current !== requestId) return;
+        if (playRequestSeqRef.current !== requestId || signal.aborted) return;
 
         const finalUrl = targetStreamUrl || track.audioUrl || track.previewUrl || '';
         const isPreviewStream =
@@ -918,12 +948,13 @@ export function useAudioController(user = null, region = 'ID') {
           finalUrl.includes('itunes.apple.com');
 
         // Seamless Hot-Swap: If preview started because network was slow, automatically upgrade
-        // to full 320k stream only if actively playing early in preview & tab is visible (avoids OS background stutter)
+        // to full 320k stream only if this requestId & signal remain active
         if (isPreviewStream) {
-          resolveFullAudioStream(track)
+          resolveFullAudioStream(track, { signal })
             .then((fullUrl) => {
               if (
                 playRequestSeqRef.current === requestId &&
+                !signal.aborted &&
                 fullUrl &&
                 !fullUrl.includes('AudioPreview') &&
                 !fullUrl.includes('mzstatic') &&
@@ -943,7 +974,12 @@ export function useAudioController(user = null, region = 'ID') {
                   currentAudio.addEventListener(
                     'loadedmetadata',
                     () => {
-                      if (savedTime > 0 && Number.isFinite(currentAudio.duration) && currentAudio.duration > savedTime) {
+                      if (
+                        playRequestSeqRef.current === requestId &&
+                        savedTime > 0 &&
+                        Number.isFinite(currentAudio.duration) &&
+                        currentAudio.duration > savedTime
+                      ) {
                         try {
                           currentAudio.currentTime = savedTime;
                         } catch {}
@@ -953,7 +989,11 @@ export function useAudioController(user = null, region = 'ID') {
                   );
                   currentAudio.src = fullUrl;
                   currentAudio.play().catch(() => { });
-                  setCurrentTrack((prev) => (prev?.id === track.id ? { ...prev, audioUrl: fullUrl } : prev));
+                  setCurrentTrack((prev) =>
+                    playRequestSeqRef.current === requestId && prev?.id === track.id
+                      ? { ...prev, audioUrl: fullUrl }
+                      : prev
+                  );
                 }
               }
             })
@@ -973,12 +1013,12 @@ export function useAudioController(user = null, region = 'ID') {
             const curVol = volumeRef.current || 1.0;
             const crossfade = crossfadeDurationRef.current || 0;
 
-            // Only run gradual fade-in when document is visible; in background/doze mode on Android, timers are throttled!
             if (crossfade > 0 && !document.hidden) {
               audio.volume = 0;
               audio
                 .play()
                 .then(() => {
+                  if (playRequestSeqRef.current !== requestId || signal.aborted) return;
                   setIsPlaying(true);
                   setIsLoading(false);
                   let step = 0;
@@ -986,6 +1026,11 @@ export function useAudioController(user = null, region = 'ID') {
                   const stepMs = 100;
                   if (fadeTimerRef.current) clearInterval(fadeTimerRef.current);
                   fadeTimerRef.current = setInterval(() => {
+                    if (playRequestSeqRef.current !== requestId || signal.aborted) {
+                      clearInterval(fadeTimerRef.current);
+                      fadeTimerRef.current = null;
+                      return;
+                    }
                     step++;
                     if (audioRef.current && step <= totalSteps) {
                       audioRef.current.volume = Math.min(curVol, (step / totalSteps) * curVol);
@@ -999,6 +1044,7 @@ export function useAudioController(user = null, region = 'ID') {
                   }, stepMs);
                 })
                 .catch((err) => {
+                  if (playRequestSeqRef.current !== requestId) return;
                   console.warn('Playback error:', err);
                   setIsLoading(false);
                 });
@@ -1007,6 +1053,7 @@ export function useAudioController(user = null, region = 'ID') {
               audio
                 .play()
                 .then(() => {
+                  if (playRequestSeqRef.current !== requestId || signal.aborted) return;
                   setIsPlaying(true);
                   setIsLoading(false);
                   if ('mediaSession' in navigator) {
@@ -1014,20 +1061,28 @@ export function useAudioController(user = null, region = 'ID') {
                   }
                 })
                 .catch((err) => {
+                  if (playRequestSeqRef.current !== requestId || signal.aborted) return;
                   console.warn('Playback error, retrying once:', err);
                   setTimeout(() => {
-                    if (audioRef.current && currentTrackRef.current?.id === track.id) {
+                    if (
+                      playRequestSeqRef.current === requestId &&
+                      !signal.aborted &&
+                      audioRef.current &&
+                      currentTrackRef.current?.id === track.id
+                    ) {
                       audioRef.current
                         .play()
                         .then(() => {
+                          if (playRequestSeqRef.current !== requestId) return;
                           setIsPlaying(true);
                           setIsLoading(false);
                         })
                         .catch(() => {
+                          if (playRequestSeqRef.current !== requestId) return;
                           setIsPlaying(false);
                           setIsLoading(false);
                         });
-                    } else {
+                    } else if (playRequestSeqRef.current === requestId) {
                       setIsLoading(false);
                     }
                   }, 250);
@@ -1042,10 +1097,14 @@ export function useAudioController(user = null, region = 'ID') {
           }
         }
 
-        setCurrentTrack((prev) => (prev?.id === track.id ? { ...prev, audioUrl: finalUrl } : prev));
+        if (playRequestSeqRef.current === requestId && !signal.aborted) {
+          setCurrentTrack((prev) => (prev?.id === track.id ? { ...prev, audioUrl: finalUrl } : prev));
+        }
       } catch (err) {
-        console.warn('Stream resolution error:', err);
-        setIsLoading(false);
+        if (playRequestSeqRef.current === requestId && !signal.aborted) {
+          console.warn('Stream resolution error:', err);
+          setIsLoading(false);
+        }
       }
     },
     [playlistQueue, triggerAutoQueue, togglePlayPause, currentTrack, flushListeningStats]
@@ -1071,13 +1130,12 @@ export function useAudioController(user = null, region = 'ID') {
           if (!isFinitePlaylistRef.current && remaining.length < 3) {
             triggerAutoQueue(next, false);
           }
-        } else if (repMode === 'all' || isFinitePlaylistRef.current) {
+        } else if (repMode === 'all') {
           const randomTrack = queue[Math.floor(Math.random() * queue.length)];
           playTrack(randomTrack, undefined, fromEnded);
         } else {
-          // End of shuffle queue without repeat: NEVER loop back to 0.
-          // Trigger Infinite Radio and auto-play the next recommendation!
-          triggerAutoQueue(curTrack, true);
+          // End of queue without repeat: NEVER loop back to played tracks.
+          triggerAutoQueue(curTrack, true, true);
         }
         return;
       }
@@ -1087,18 +1145,14 @@ export function useAudioController(user = null, region = 'ID') {
         const nextSong = queue[currentIndex + 1];
         playTrack(nextSong, undefined, fromEnded);
 
-        // Proactively replenish if fewer than 3 upcoming tracks left (only in radio mode)
         if (!isFinitePlaylistRef.current && queue.length - (currentIndex + 2) < 3) {
           triggerAutoQueue(nextSong, false);
         }
-      } else if (repMode === 'all' || isFinitePlaylistRef.current || (queue.length > 1 && !shuffle)) {
-        // User turned on repeat all, or reached end of user playlist/album:
-        // Seamlessly loop back to start so playlist never abruptly halts into silence!
+      } else if (repMode === 'all') {
         playTrack(queue[0], undefined, fromEnded);
       } else {
-        // Reached end of queue without repeat in radio mode!
-        // Advance forward into newly fetched Auto-Play recommendations!
-        triggerAutoQueue(curTrack, true);
+        // Reached end of queue with repeat OFF: strictly advance to Infinite Radio, zero loop back!
+        triggerAutoQueue(curTrack, true, true);
       }
     },
     [playlistQueue, currentTrack, playTrack, triggerAutoQueue]
@@ -1252,7 +1306,6 @@ export function useAudioController(user = null, region = 'ID') {
             ? currentTrack
             : playlistQueue.find((t) => t.id === targetId) ||
               recentlyPlayed.find((t) => t.id === targetId) ||
-              REAL_INITIAL_TRACKS.find((t) => t.id === targetId) ||
               null;
 
       setLikedTracks((prev) => {

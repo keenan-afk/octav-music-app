@@ -14,7 +14,7 @@ import {
 import { MOCK_GENRES } from '../data/mockTracks';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { SmartArtwork } from './SmartArtwork';
-import { searchMusic, fetchTrendingTracks } from '../services/musicApi';
+import { searchMusic, fetchTrendingTracks, dedupeTracks } from '../services/musicApi';
 
 /**
  * Spotify iOS 1:1 Search View with Region-Aware Discovery
@@ -54,7 +54,7 @@ export function SearchView({
     fetchTrendingTracks(region)
       .then((data) => {
         if (isMounted) {
-          setTrendingTracks(data);
+          setTrendingTracks(dedupeTracks(data));
         }
       })
       .catch(() => {});
@@ -73,9 +73,10 @@ export function SearchView({
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  // Execute search when debouncedQuery or region changes
+  // Execute search when debouncedQuery or region changes (with AbortController cancellation)
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
     if (!debouncedQuery) {
       queueMicrotask(() => {
         if (!isMounted) return;
@@ -86,6 +87,7 @@ export function SearchView({
       });
       return () => {
         isMounted = false;
+        controller.abort();
       };
     }
 
@@ -95,15 +97,16 @@ export function SearchView({
       setHasSearched(true);
     });
 
-    searchMusic(debouncedQuery, region)
+    searchMusic(debouncedQuery, region, { signal: controller.signal })
       .then((data) => {
-        if (isMounted) {
-          setResults(data.tracks || data);
+        if (isMounted && !controller.signal.aborted) {
+          setResults(dedupeTracks(data.tracks || data));
           setTopArtist(data.topArtist || null);
           setIsSearching(false);
         }
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         console.warn('Search query failed:', err);
         if (isMounted) {
           setResults([]);
@@ -114,6 +117,7 @@ export function SearchView({
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [debouncedQuery, region]);
 

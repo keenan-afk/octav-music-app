@@ -72,8 +72,8 @@ export function parseLRC(lrcText) {
  * 3. Matches the result closest to audioDuration
  * 4. Fallback to plainLyrics or null (NO AI LYRICS)
  */
-export async function fetchSyncedLyrics(artistName, trackName, audioDuration = 0) {
-  if (!trackName) return { syncedLyrics: [], plainLyrics: null };
+export async function fetchSyncedLyrics(artistName, trackName, audioDuration = 0, externalSignal = null) {
+  if (!trackName || externalSignal?.aborted) return { syncedLyrics: [], plainLyrics: null };
 
   const cleanTitle = cleanTrackTitle(trackName);
   const cleanArtist = cleanArtistName(artistName);
@@ -83,7 +83,8 @@ export async function fetchSyncedLyrics(artistName, trackName, audioDuration = 0
       cleanTitle
     )}&artist_name=${encodeURIComponent(cleanArtist)}`;
 
-    const res = await fetch(searchUrl, { signal: safeTimeoutSignal(5000) });
+    const res = await fetch(searchUrl, { signal: safeTimeoutSignal(5000, externalSignal) });
+    if (externalSignal?.aborted) return { syncedLyrics: [], plainLyrics: null };
     if (!res.ok) throw new Error(`LRCLIB responded with ${res.status}`);
 
     const results = await res.json();
@@ -125,12 +126,14 @@ export async function fetchSyncedLyrics(artistName, trackName, audioDuration = 0
   }
 
   // Fallback: Try general search query if exact track+artist search yielded nothing
+  if (externalSignal?.aborted) return { syncedLyrics: [], plainLyrics: null };
   try {
     const generalUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(
       `${cleanTitle} ${cleanArtist}`
     )}`;
 
-    const res = await fetch(generalUrl, { signal: safeTimeoutSignal(4500) });
+    const res = await fetch(generalUrl, { signal: safeTimeoutSignal(4500, externalSignal) });
+    if (externalSignal?.aborted) return { syncedLyrics: [], plainLyrics: null };
     if (res.ok) {
       const results = await res.json();
       if (Array.isArray(results) && results.length > 0) {
