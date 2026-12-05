@@ -31,7 +31,19 @@ const AuthModal = lazy(() => import('./components/AuthModal'));
 export function App() {
   const { user } = useAuth();
   const { region, toggleRegion } = useRegion();
-  const audio = useAudioController(user, region);
+
+  // Single-Instance Toast State (Strictly one toast, never loops or auto-refires)
+  const [toast, setToast] = useState(null);
+  const showToast = useCallback((message) => {
+    if (!message) return;
+    setToast({ id: Date.now(), message });
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  const audio = useAudioController(user, region, showToast);
   const playlistsManager = usePlaylists(user);
   const followedManager = useFollowedArtists(user);
 
@@ -57,22 +69,10 @@ export function App() {
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [isRecapModalOpen, setIsRecapModalOpen] = useState(false);
 
-  // Single-Instance Toast State (Strictly one toast, never loops or auto-refires)
-  const [toast, setToast] = useState(null);
-
   // Sleep Timer State
   const [sleepTimerMinutes, setSleepTimerMinutes] = useState(0);
   const [sleepTimerEndTime, setSleepTimerEndTime] = useState(null);
   const [sleepTimerRemainingText, setSleepTimerRemainingText] = useState(null);
-
-  const showToast = useCallback((message) => {
-    if (!message) return;
-    setToast({ id: Date.now(), message });
-  }, []);
-
-  const dismissToast = useCallback(() => {
-    setToast(null);
-  }, []);
 
   const openActionSheet = useCallback((track) => {
     setActionTrack(track || audio.currentTrack);

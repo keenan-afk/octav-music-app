@@ -246,13 +246,16 @@ export function isArtistStrictMatch(returnedArtist = '', targetArtist = '') {
   if (normR === normT) return true;
   if (normR === `the ${normT}` || normT === `the ${normR}`) return true;
 
-  // Only split on explicit collaboration tags (feat, featuring, ft, with)
-  const collabRegex = /\s*(?:\bfeat\.?\b|\bfeaturing\b|\bft\.?\b|\bwith\b)\s*/i;
+  // Split on collaboration tags (feat, featuring, ft, with), commas, and standalone '&'
+  const collabRegex = /\s*(?:\bfeat\.?\b|\bfeaturing\b|\bft\.?\b|\bwith\b|,|\s&\s)\s*/i;
   const rTokens = r.split(collabRegex).map(normalize).filter(Boolean);
-  if (rTokens.includes(normT)) return true;
-
   const tTokens = t.split(collabRegex).map(normalize).filter(Boolean);
-  if (tTokens.includes(normR)) return true;
+
+  if (rTokens.includes(normT) || tTokens.includes(normR)) return true;
+  // Handle unordered multi-artist collaborations (e.g. "Lady Gaga & Bruno Mars" vs "Bruno Mars, Lady Gaga")
+  if (rTokens.length > 1 && tTokens.length > 1 && rTokens.some((rt) => tTokens.includes(rt))) {
+    return true;
+  }
 
   return false;
 }
@@ -318,28 +321,51 @@ export async function fetchArtistPortrait(artistName, region = 'ID') {
   return '';
 }
 
+export function isPreviewAudioUrl(url = '') {
+  const u = String(url || '').toLowerCase();
+  if (!u) return false;
+  return (
+    u.includes('itunes.apple.com') ||
+    u.includes('mzstatic.com') ||
+    u.includes('audiopreview') ||
+    u.includes('p.scdn.co/mp3-preview')
+  );
+}
+
 /**
  * Clean and normalize search query for full-length audio stream resolution
- * Strips '(Remastered)', 'feat.', 'Official', brackets, and redundant noise.
+ * Strips '(Remastered)', 'feat.', 'Official', brackets, and redundant noise while preserving Unicode titles.
  */
 export function cleanSearchQuery(title = '', artist = '') {
-  let cleanTitle = (title || '')
+  const normQuotes = (s) => String(s || '').replace(/[“”„]/g, '"').replace(/[‘’`]/g, "'");
+  const cleanRawTitle = normQuotes(title)
     .replace(/\(.*?\)/g, '')
     .replace(/\[.*?\]/g, '')
     .replace(/[-–—]\s*(remastered|remaster|official|audio|video|explicit|version|radio edit|live|deluxe|anniversary).*$/gi, '')
     .replace(/\b(feat\.|ft\.|featuring|with)\b.*$/gi, '')
     .replace(/\.+$/g, '')
-    .replace(/[^\w\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-  let cleanArtist = (artist || '')
+  // If stripping parentheses erased everything or left non-Latin text while parens held an ASCII title (e.g. "기립 (GiiiRIP)"),
+  // recover parenthetical content unless it's an edition tag.
+  let cleanTitle = cleanRawTitle;
+  if (!cleanTitle || (!/[a-zA-Z0-9]/.test(cleanTitle) && /\(([^)]+)\)/.test(title))) {
+    const parenMatch = String(title || '').match(/\(([^)]+)\)/);
+    if (parenMatch && !/\b(remaster|live|feat|ft|version|ver|edit|remix|karaoke|cover)\b/i.test(parenMatch[1])) {
+      const inner = parenMatch[1].replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+      if (inner) cleanTitle = inner;
+    }
+  }
+
+  const cleanArtist = normQuotes(artist)
     .replace(/\(.*?\)/g, '')
     .replace(/\[.*?\]/g, '')
     .replace(/\b(feat\.|ft\.|featuring|with)\b.*$/gi, '')
     .replace(/,\s*.*$/, '')
     .replace(/\.+$/g, '')
-    .replace(/[^\w\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -395,12 +421,38 @@ function normalizeMatchText(str = '') {
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#039;/g, "'")
+    .replace(/[“”„]/g, '"')
+    .replace(/[‘’`]/g, "'")
     .toLowerCase()
     .replace(/\(.*?\)/g, ' ')
     .replace(/\[.*?\]/g, ' ')
-    .replace(/[^\w\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function extractTitleMatchForms(rawTitle = '') {
+  const decoded = String(rawTitle || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'");
+  const forms = new Set();
+  const baseCleaned = normalizeMatchText(cleanSearchQuery(decoded, '').cleanTitle || decoded);
+  if (baseCleaned) forms.add(baseCleaned);
+  const fullNoBracketStrip = decoded
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (fullNoBracketStrip && !/\b(remix|live|karaoke|cover|tribute|slowed|reverb|sped up|8d|instrumental)\b/i.test(decoded)) {
+    forms.add(fullNoBracketStrip);
+  }
+  const parenMatch = decoded.match(/\(([^)]+)\)/);
+  if (parenMatch && !/\b(remaster|live|feat|ft|version|ver|edit|remix|karaoke|cover|tribute|from )\b/i.test(parenMatch[1])) {
+    const inner = parenMatch[1].toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    if (inner) forms.add(inner);
+  }
+  return Array.from(forms);
 }
 
 /**
@@ -478,33 +530,34 @@ export function pickBestStreamCandidate(candidateSongs = [], title = '', artist 
     // Reject derivative track versions (remix, slowed, sped-up, 8D, bootleg, lofi, live, cover, etc.) unless explicitly requested
     if (hasDisallowedVariant(`${rawCandTitle} ${candAlbum}`, rawReqTitle)) continue;
 
-    // Strict Title Scoring
-    const candTitleNorm = normalizeMatchText(cleanSearchQuery(rawCandTitle, '').cleanTitle || rawCandTitle);
-    if (!candTitleNorm) continue;
+    // Strict Title Scoring (checks primary cleaned form + bilingual/parenthetical alternate form e.g. "기립 (GiiiRIP)")
+    const candTitleForms = extractTitleMatchForms(rawCandTitle);
+    if (candTitleForms.length === 0) continue;
 
     let titleScore = 0;
-    if (candTitleNorm === targetTitleNorm) {
-      titleScore = 120;
-    } else if (targetTitleNorm.length <= 4 || targetTitleTokens.length === 1) {
-      // Short or single-word titles require exact title match or exact whole-word prefix with zero mismatched words
+    for (const candTitleNorm of candTitleForms) {
+      let formScore = 0;
       if (candTitleNorm === targetTitleNorm) {
-        titleScore = 120;
-      } else {
-        continue;
+        formScore = 120;
+      } else if (targetTitleNorm.length <= 4 || targetTitleTokens.length === 1) {
+        if (candTitleNorm === targetTitleNorm) {
+          formScore = 120;
+        }
+      } else if (candTitleNorm.length >= targetTitleNorm.length * 0.65) {
+        if (candTitleNorm.startsWith(`${targetTitleNorm} `)) {
+          formScore = 95;
+        } else {
+          const candTokens = new Set(candTitleNorm.split(' ').filter(Boolean));
+          const matchedCount = targetTitleTokens.filter((tok) => candTokens.has(tok)).length;
+          const ratio = matchedCount / Math.max(targetTitleTokens.length, candTokens.size);
+          if (matchedCount >= targetTitleTokens.length && ratio >= 0.72) {
+            formScore = Math.round(70 + ratio * 30);
+          }
+        }
       }
-    } else {
-      // Multi-word titles: prevent short substring songs ("Mine") matching long songs ("Sweet Child O Mine")
-      if (candTitleNorm.length < targetTitleNorm.length * 0.65) continue;
-      if (candTitleNorm.startsWith(`${targetTitleNorm} `)) {
-        titleScore = 95;
-      } else {
-        const candTokens = new Set(candTitleNorm.split(' ').filter(Boolean));
-        const matchedCount = targetTitleTokens.filter((tok) => candTokens.has(tok)).length;
-        const ratio = matchedCount / Math.max(targetTitleTokens.length, candTokens.size);
-        if (matchedCount < targetTitleTokens.length || ratio < 0.72) continue;
-        titleScore = Math.round(70 + ratio * 30);
-      }
+      if (formScore > titleScore) titleScore = formScore;
     }
+    if (titleScore === 0) continue;
 
     // Strict Artist Scoring (MANDATORY match)
     let artistScore = 0;
@@ -587,80 +640,108 @@ export async function resolveAudioStream(title, artist, fallbackUrl = '', target
     (q) => `https://jiosaavn-api-taupe.vercel.app/search/songs?query=${encodeURIComponent(q)}&limit=12`,
   ];
 
-  const normTitle = cleanTitle.replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
-  const normArtist = cleanArtist.replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const normTitle = cleanTitle.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const normArtist = cleanArtist.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const primaryArtistToken = String(artist || '')
+    .split(/\s*(?:,|&|\bfeat\.?\b|\bft\.?\b)\s*/i)[0]
+    ?.replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   // Always include artist when known to avoid random homonym track collisions
   const queries = normArtist
-    ? [`${normArtist} ${normTitle}`.trim(), `${normTitle} ${normArtist}`.trim()]
+    ? [
+        `${normArtist} ${normTitle}`.trim(),
+        `${normTitle} ${normArtist}`.trim(),
+        ...(primaryArtistToken && primaryArtistToken !== normArtist ? [`${primaryArtistToken} ${normTitle}`.trim()] : []),
+      ]
     : [normTitle];
   const distinctQueries = Array.from(new Set(queries.filter(Boolean)));
 
-  // Concurrently query resolvers across candidate queries with AbortSignal cancellation
-  const fetchTasks = [];
-  for (const q of distinctQueries) {
-    for (const getEndpoint of mirrorEndpoints) {
-      fetchTasks.push(
-        fetch(getEndpoint(q), { signal: safeTimeoutSignal(6000, signal) })
-          .then((r) => {
-            const ct = r.headers.get('content-type') || '';
-            return r.ok && ct.includes('application/json') ? r.json() : null;
-          })
-          .then((json) => {
-            if (!json) return [];
-            return json.data?.results || json.results || [];
-          })
-          .catch(() => [])
-      );
-    }
-  }
-
-  try {
-    const allResults = await Promise.allSettled(fetchTasks);
-    if (signal?.aborted) return '';
-
-    const candidateSongs = [];
-    for (const res of allResults) {
-      if (res.status === 'fulfilled' && Array.isArray(res.value) && res.value.length > 0) {
-        candidateSongs.push(...res.value);
+  const queryEndpoints = async (qList) => {
+    const tasks = [];
+    for (const q of qList) {
+      for (const getEndpoint of mirrorEndpoints) {
+        tasks.push(
+          fetch(getEndpoint(q), { signal: safeTimeoutSignal(6500, signal) })
+            .then((r) => {
+              const ct = r.headers.get('content-type') || '';
+              return r.ok && ct.includes('application/json') ? r.json() : null;
+            })
+            .then((json) => {
+              if (!json) return [];
+              return json.data?.results || json.results || [];
+            })
+            .catch(() => [])
+        );
       }
     }
+    const settled = await Promise.allSettled(tasks);
+    if (signal?.aborted) return [];
+    const pool = [];
+    for (const res of settled) {
+      if (res.status === 'fulfilled' && Array.isArray(res.value) && res.value.length > 0) {
+        pool.push(...res.value);
+      }
+    }
+    return pool;
+  };
+
+  const tryPickFromPool = (pool) => {
+    const remainingPool = [...pool];
+    while (remainingPool.length > 0) {
+      if (signal?.aborted) return '';
+      const selectedSong = pickBestStreamCandidate(remainingPool, title, artist, targetDuration);
+      if (!selectedSong) break;
+      const removeIdx = remainingPool.indexOf(selectedSong);
+      if (removeIdx !== -1) remainingPool.splice(removeIdx, 1);
+
+      const downloadList = selectedSong.downloadUrl || selectedSong.download_url || [];
+      let best = null;
+      if (qualityTier === '96') {
+        best =
+          downloadList.find((d) => d.quality === '96kbps') ||
+          downloadList.find((d) => d.quality === '160kbps') ||
+          downloadList[0];
+      } else if (qualityTier === '160') {
+        best =
+          downloadList.find((d) => d.quality === '160kbps') ||
+          downloadList.find((d) => d.quality === '96kbps') ||
+          downloadList[downloadList.length - 1];
+      } else {
+        best =
+          downloadList.find((d) => d.quality === '320kbps') ||
+          downloadList.find((d) => d.quality === '160kbps') ||
+          downloadList[downloadList.length - 1];
+      }
+
+      const resolved = best?.link || best?.url;
+      if (isValidDecryptedStreamUrl(resolved) && !isPreviewAudioUrl(resolved)) {
+        streamCache.set(cacheKey, resolved);
+        streamCache.set(rawKey, resolved);
+        return resolved;
+      }
+    }
+    return '';
+  };
+
+  try {
+    const candidateSongs = await queryEndpoints(distinctQueries);
+    if (signal?.aborted) return '';
 
     if (candidateSongs.length > 0) {
-      // Pick highest-scoring verified candidate, retrying next valid pool item if URL is malformed
-      const remainingPool = [...candidateSongs];
-      while (remainingPool.length > 0) {
-        if (signal?.aborted) return '';
-        const selectedSong = pickBestStreamCandidate(remainingPool, title, artist, targetDuration);
-        if (!selectedSong) break;
-        const removeIdx = remainingPool.indexOf(selectedSong);
-        if (removeIdx !== -1) remainingPool.splice(removeIdx, 1);
+      const pickedUrl = tryPickFromPool(candidateSongs);
+      if (pickedUrl) return pickedUrl;
+    }
 
-        const downloadList = selectedSong.downloadUrl || selectedSong.download_url || [];
-        let best = null;
-        if (qualityTier === '96') {
-          best =
-            downloadList.find((d) => d.quality === '96kbps') ||
-            downloadList.find((d) => d.quality === '160kbps') ||
-            downloadList[0];
-        } else if (qualityTier === '160') {
-          best =
-            downloadList.find((d) => d.quality === '160kbps') ||
-            downloadList.find((d) => d.quality === '96kbps') ||
-            downloadList[downloadList.length - 1];
-        } else {
-          best =
-            downloadList.find((d) => d.quality === '320kbps') ||
-            downloadList.find((d) => d.quality === '160kbps') ||
-            downloadList[downloadList.length - 1];
-        }
-
-        const resolved = best?.link || best?.url;
-        if (isValidDecryptedStreamUrl(resolved)) {
-          streamCache.set(cacheKey, resolved);
-          streamCache.set(rawKey, resolved);
-          return resolved;
-        }
+    // Round-2 fallback: search by title alone if artist-prefixed search missed bilingual/indexed tracks
+    // (still guarded strictly by pickBestStreamCandidate artist + variant checks)
+    if (normArtist && normTitle && !signal?.aborted) {
+      const titleOnlyPool = await queryEndpoints([normTitle]);
+      if (signal?.aborted) return '';
+      if (titleOnlyPool.length > 0) {
+        const pickedFallback = tryPickFromPool(titleOnlyPool);
+        if (pickedFallback) return pickedFallback;
       }
     }
   } catch (e) {
@@ -671,8 +752,8 @@ export async function resolveAudioStream(title, artist, fallbackUrl = '', target
 
   if (signal?.aborted) return '';
 
-  // If no verified match was found, return fallbackUrl (verified Apple track audio) WITHOUT polluting streamCache
-  if (fallbackUrl) {
+  // STRICT ZERO-PREVIEW RULE: Never fall back to 30-second Apple / Spotify preview URLs.
+  if (fallbackUrl && !isPreviewAudioUrl(fallbackUrl) && isValidDecryptedStreamUrl(fallbackUrl)) {
     return fallbackUrl;
   }
 
@@ -711,7 +792,8 @@ export { streamCache };
  */
 export async function resolveFullAudioStream(track, options = {}) {
   if (!track || options?.signal?.aborted) return '';
-  const fallback = track.audioUrl || track.previewUrl || '';
+  const rawUrl = track.audioUrl || '';
+  const fallback = isPreviewAudioUrl(rawUrl) ? '' : rawUrl;
   const trustedDuration =
     track.hasKnownDuration === false || !Number.isFinite(Number(track.duration))
       ? 0
@@ -759,112 +841,120 @@ export function dedupeTracks(tracks = []) {
   return out;
 }
 
-/**
- * Curated Artist Clusters for Infinite Smart Radio Engine
- */
-export const INDONESIAN_POP_ROCK_CLUSTER = [
-  'Sheila On 7',
-  'Dewa 19',
-  'Peterpan',
-  'NOAH',
-  'Padi',
-  'Cokelat',
-  'Andra and the BackBone',
-  'Nidji',
-  'Letto',
-  'Gigi',
-  'Ada Band',
-  'Ungu',
-  'Slank',
-  'Kotak',
-  'Drive',
-  'Last Child',
-  'Payung Teduh',
-  'Hindia',
-  'Perunggu',
-  'Fourtwnty',
-  'Juicy Luicy',
-  'Sal Priadi',
-  'Bernadya',
-  'The Changcuters',
-  'D’Masiv',
+const APPLE_GENRE_ID_BY_NAME = [
+  { re: /\b(?:k[\s-]?pop|korean)\b/i, id: 51, fallbackTerm: 'K-Pop' },
+  { re: /\b(?:j[\s-]?pop|japanese)\b/i, id: 27, fallbackTerm: 'J-Pop' },
+  { re: /\b(?:hard rock|heavy metal|metal)\b/i, id: 21, fallbackTerm: 'Rock' },
+  { re: /\b(?:rock|classic rock|punk|grunge)\b/i, id: 21, fallbackTerm: 'Rock' },
+  { re: /\b(?:alt(?:ernative)?|indie)\b/i, id: 20, fallbackTerm: 'Alternative' },
+  { re: /\b(?:r&b|rnb|soul|neo[\s-]?soul)\b/i, id: 15, fallbackTerm: 'R&B/Soul' },
+  { re: /\b(?:hip[\s-]?hop|rap|trap)\b/i, id: 18, fallbackTerm: 'Hip-Hop/Rap' },
+  { re: /\b(?:electronic|edm|house|techno|synth)\b/i, id: 7, fallbackTerm: 'Electronic' },
+  { re: /\bdance\b/i, id: 17, fallbackTerm: 'Dance' },
+  { re: /\b(?:singer[\s/]*songwriter|acoustic|folk)\b/i, id: 10, fallbackTerm: 'Singer/Songwriter' },
+  { re: /\bjazz\b/i, id: 11, fallbackTerm: 'Jazz' },
+  { re: /\bblues\b/i, id: 2, fallbackTerm: 'Blues' },
+  { re: /\bcountry\b/i, id: 6, fallbackTerm: 'Country' },
+  { re: /\bsoundtrack\b/i, id: 16, fallbackTerm: 'Soundtrack' },
+  { re: /\bpop\b/i, id: 14, fallbackTerm: 'Pop' },
 ];
 
-export const ROCK_HARD_ROCK_METAL_CLUSTER = [
-  "Guns N' Roses",
-  'Avenged Sevenfold',
-  'Metallica',
-  'Queen',
-  'Oasis',
-  'Nirvana',
-  'Bon Jovi',
-  'Aerosmith',
-  'Linkin Park',
-  'Muse',
-  'Green Day',
-  'My Chemical Romance',
-  'Scorpions',
-  'Dream Theater',
-  'Red Hot Chili Peppers',
-  'Arctic Monkeys',
-  'Radiohead',
-  'Foo Fighters',
-  'Coldplay',
-  'AC/DC',
-  'System Of A Down',
-  'Bring Me The Horizon',
-  'The Killers',
+function extractReleaseYear(item = null) {
+  if (!item || typeof item !== 'object') return null;
+  const maxYear = new Date().getFullYear() + 2;
+  if (item.releaseDate) {
+    const y = new Date(item.releaseDate).getFullYear();
+    if (Number.isFinite(y) && y >= 1930 && y <= maxYear) return y;
+  }
+  const explicitYear = Number(item.releaseYear);
+  if (Number.isFinite(explicitYear) && explicitYear >= 1930 && explicitYear <= maxYear) {
+    return explicitYear;
+  }
+  return null;
+}
+
+function extractAppleRssArtistId(entry) {
+  const href = entry?.['im:artist']?.attributes?.href || '';
+  const match = String(href).match(/\/(\d+)(?:\?|$)/);
+  return match ? Number(match[1]) : null;
+}
+
+function resolveAppleGenreMeta(genreName = '') {
+  const g = String(genreName || '').trim();
+  if (!g || /^music$/i.test(g)) return { id: null, broadTerm: '' };
+  for (const entry of APPLE_GENRE_ID_BY_NAME) {
+    if (entry.re.test(g)) return { id: entry.id, broadTerm: entry.fallbackTerm };
+  }
+  return { id: null, broadTerm: g };
+}
+
+function normalizeArtistBucketKey(artistName = '') {
+  const { cleanArtist } = cleanSearchQuery('', artistName || '');
+  return (cleanArtist || artistName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeTitleForRadioCompare(title = '') {
+  const { cleanTitle } = cleanSearchQuery(title || '', '');
+  return (cleanTitle || title || '')
+    .toLowerCase()
+    .replace(/\b(?:remastered|remaster|live|acoustic|unplugged|remix|radio edit|version|edit|session|demo|mono|stereo)\b/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isSameTitleAsSeed(candidateTitle = '', seedTitle = '') {
+  const a = normalizeTitleForRadioCompare(candidateTitle);
+  const b = normalizeTitleForRadioCompare(seedTitle);
+  if (!a || !b) return false;
+  return a === b;
+}
+
+const RADIO_JUNK_PATTERNS = [
+  /\bkaraoke\b/i,
+  /\bcover\b/i,
+  /\btribute\b/i,
+  /\bsped[\s-]?up\b|\bspeed[\s-]?up\b/i,
+  /\bslowed\b/i,
+  /\b8d(?:\s*audio)?\b/i,
+  /\breverb\b/i,
+  /\binstrumental\b/i,
 ];
 
-export const INDONESIAN_ACOUSTIC_INDIE_CLUSTER = [
-  'Payung Teduh',
-  'Fourtwnty',
-  'Nadin Amizah',
-  'Hindia',
-  'Pamungkas',
-  'Banda Neira',
-  'Fiersa Besari',
-  'Sal Priadi',
-  'Tulus',
-  'Feby Putri',
-  'Dialog Dini Hari',
-  'Reality Club',
-];
+function hasDisallowedRadioVariant(track, seedTrack) {
+  const seedText = `${seedTrack?.title || ''} ${seedTrack?.album || ''}`;
+  const candText = `${track?.title || ''} ${track?.album || ''}`;
+  const candFullText = `${track?.title || ''} ${track?.artist || ''} ${track?.album || ''}`;
 
-export const GLOBAL_ACOUSTIC_CHILL_CLUSTER = [
-  'John Mayer',
-  'Ed Sheeran',
-  'Norah Jones',
-  'Jason Mraz',
-  'Vance Joy',
-  'James Bay',
-  'Tracy Chapman',
-  'Jack Johnson',
-  'Hozier',
-  'Damien Rice',
-  'Phoebe Bridgers',
-  'Bon Iver',
-];
+  if (isCompilationOrKaraoke(track?.title, track?.artist, track?.album)) {
+    // Allow only if seed itself explicitly contains the matched word (e.g. instrumental seed)
+    if (!RADIO_JUNK_PATTERNS.some((re) => re.test(seedText))) return true;
+  }
+  if (hasDisallowedVariant(candText, seedTrack?.title || '')) return true;
+  if (RADIO_JUNK_PATTERNS.some((re) => re.test(candFullText) && !re.test(seedText))) return true;
 
-function matchArtistToCluster(artistName = '', cluster = []) {
-  if (!artistName) return false;
-  const norm = artistName.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return cluster.some((item) => {
-    const itemNorm = item.toLowerCase().replace(/[^a-z0-9]/g, '');
-    return norm.includes(itemNorm) || itemNorm.includes(norm);
-  });
+  const candArtLow = String(track?.artist || '').toLowerCase();
+  const seedArtLow = String(seedTrack?.artist || '').toLowerCase();
+  if (KNOWN_COVER_ARTISTS.some((ca) => candArtLow.includes(ca) && !seedArtLow.includes(ca))) {
+    return true;
+  }
+  return false;
 }
 
 function preventConsecutiveArtists(tracks, maxConsecutive = 1, seedArtist = '') {
   if (!Array.isArray(tracks) || tracks.length <= 1) return [...(tracks || [])];
   const result = [];
   const pool = [...tracks];
-  const seedNorm = (seedArtist || '').toLowerCase().trim();
+  const seedNorm = normalizeArtistBucketKey(seedArtist);
 
   const countRemainingByArtist = (items) => {
     const counts = new Map();
     for (const item of items) {
-      const a = (item.artist || '').toLowerCase().trim();
+      const a = normalizeArtistBucketKey(item.artist);
       counts.set(a, (counts.get(a) || 0) + 1);
     }
     return counts;
@@ -877,7 +967,7 @@ function preventConsecutiveArtists(tracks, maxConsecutive = 1, seedArtist = '') 
     } else if (result.length >= maxConsecutive) {
       const lastArtists = result
         .slice(-maxConsecutive)
-        .map((t) => (t.artist || '').toLowerCase().trim());
+        .map((t) => normalizeArtistBucketKey(t.artist));
       if (lastArtists.every((a) => a === lastArtists[0])) {
         blockedArtist = lastArtists[0];
       }
@@ -888,7 +978,7 @@ function preventConsecutiveArtists(tracks, maxConsecutive = 1, seedArtist = '') 
     let bestIdx = -1;
     let bestCount = -1;
     for (let i = 0; i < pool.length; i++) {
-      const a = (pool[i].artist || '').toLowerCase().trim();
+      const a = normalizeArtistBucketKey(pool[i].artist);
       if (blockedArtist && a === blockedArtist) continue;
       const c = counts.get(a) || 0;
       if (c > bestCount) {
@@ -904,11 +994,11 @@ function preventConsecutiveArtists(tracks, maxConsecutive = 1, seedArtist = '') 
 
     // Fallback: insert stranded item into an earlier gap where neither neighbor matches its artist
     const orphan = pool.shift();
-    const orphanArtist = (orphan.artist || '').toLowerCase().trim();
+    const orphanArtist = normalizeArtistBucketKey(orphan.artist);
     let inserted = false;
     for (let pos = 1; pos < result.length; pos++) {
-      const prevA = (result[pos - 1].artist || '').toLowerCase().trim();
-      const nextA = (result[pos].artist || '').toLowerCase().trim();
+      const prevA = normalizeArtistBucketKey(result[pos - 1].artist);
+      const nextA = normalizeArtistBucketKey(result[pos].artist);
       if (prevA !== orphanArtist && nextA !== orphanArtist) {
         result.splice(pos, 0, orphan);
         inserted = true;
@@ -923,122 +1013,349 @@ function preventConsecutiveArtists(tracks, maxConsecutive = 1, seedArtist = '') 
   return result;
 }
 
-/**
- * Smart, Non-Repeating Infinite Radio Recommendations
- * Strictly excludes any song present in sessionPlayedKeys (by track.id and normalized title+artist),
- * preserves vibe/cluster consistency, respects region, and prevents consecutive artist spam.
- */
-export async function fetchSmartRadioRecommendations(seedTrack, sessionPlayedKeys = new Set(), region = 'ID') {
-  if (!seedTrack) return [];
-  const artistName = seedTrack.artist || '';
+async function _fetchRelatedArtistNames(artistName = '', signal = null) {
+  const clean = String(artistName || '').trim();
+  if (!clean || signal?.aborted) return [];
+  const shouldCallBridge = typeof window !== 'undefined' && typeof fetch === 'function';
+  if (!shouldCallBridge) return [];
+  try {
+    const res = await fetch(`/api/related?artist=${encodeURIComponent(clean)}&limit=8`, {
+      signal: safeTimeoutSignal(4000, signal),
+    });
+    if (!res.ok) return [];
+    const ct = res.headers?.get?.('content-type') || '';
+    if (ct && !ct.includes('application/json')) return [];
+    const data = await res.json();
+    const list = Array.isArray(data?.relatedArtists) ? data.relatedArtists : [];
+    return list.map((a) => (typeof a === 'string' ? a : a?.name)).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
 
-  const isIndoAcoustic = matchArtistToCluster(artistName, INDONESIAN_ACOUSTIC_INDIE_CLUSTER);
-  const isGlobalAcoustic = matchArtistToCluster(artistName, GLOBAL_ACOUSTIC_CHILL_CLUSTER);
-  const isIndo = matchArtistToCluster(artistName, INDONESIAN_POP_ROCK_CLUSTER);
-  const isRock = matchArtistToCluster(artistName, ROCK_HARD_ROCK_METAL_CLUSTER);
-
-  const queries = [];
-  const country = region === 'US' ? 'US' : 'ID';
-  const effectiveCountry = isIndo || isIndoAcoustic ? 'ID' : country;
-  let enforceClusterArtist = false;
-
-  const pickPeers = (cluster) => {
-    const norm = artistName.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const peers = cluster.filter(
-      (a) => !norm.includes(a.toLowerCase().replace(/[^a-z0-9]/g, ''))
-    );
-    return [...peers].sort(() => 0.5 - Math.random()).slice(0, 4);
-  };
-
-  if (isIndoAcoustic) {
-    enforceClusterArtist = true;
-    queries.push(...pickPeers(INDONESIAN_ACOUSTIC_INDIE_CLUSTER));
-  } else if (isGlobalAcoustic) {
-    enforceClusterArtist = true;
-    queries.push(...pickPeers(GLOBAL_ACOUSTIC_CHILL_CLUSTER));
-  } else if (isIndo) {
-    enforceClusterArtist = true;
-    queries.push(...pickPeers(INDONESIAN_POP_ROCK_CLUSTER));
-  } else if (isRock) {
-    enforceClusterArtist = true;
-    queries.push(...pickPeers(ROCK_HARD_ROCK_METAL_CLUSTER));
-  } else {
-    // Dynamic Genre & Artist Lookup (Avoid searching generic "Music hits")
-    const rawGenre = seedTrack.primaryGenreName || seedTrack.genre || '';
-    const cleanGenre = /^music$/i.test(rawGenre.trim()) ? '' : rawGenre.trim();
-    if (seedTrack.artist) {
-      queries.push(`${seedTrack.artist} top tracks`);
-    }
-    if (cleanGenre) {
-      queries.push(`${cleanGenre} hits`);
+async function _fetchSameArtistPopularTracks({ artistId, artistName, country = 'ID', signal = null }) {
+  const cleanArtist = cleanSearchQuery('', artistName || '').cleanArtist || (artistName || '').trim();
+  const urls = [];
+  if (artistId) {
+    urls.push(`https://itunes.apple.com/lookup?id=${encodeURIComponent(artistId)}&entity=song&country=${country}&limit=18`);
+    if (country !== 'US') {
+      urls.push(`https://itunes.apple.com/lookup?id=${encodeURIComponent(artistId)}&entity=song&country=US&limit=18`);
     }
   }
+  if (cleanArtist) {
+    urls.push(`https://itunes.apple.com/search?country=${country}&media=music&entity=song&attribute=artistTerm&limit=18&term=${encodeURIComponent(cleanArtist)}`);
+  }
 
-  const searchPromises = queries.map((q) => searchMusic(q, effectiveCountry).catch(() => []));
-  const rawResults = await Promise.all(searchPromises);
+  let enrichedArtistId = artistId || null;
+  let enrichedGenre = '';
+  let enrichedGenreId = null;
+  const collected = [];
 
-  // If general track had no cluster & sparse results, pull regional chart peers of matching genre
-  if (!enforceClusterArtist && rawResults.flat().length < 5) {
+  for (const url of urls) {
+    if (signal?.aborted) break;
     try {
-      const charts = await fetchTopCharts(effectiveCountry, 25);
-      rawResults.push(charts);
+      const res = await fetch(url, { signal: safeTimeoutSignal(4500, signal) });
+      if (!res?.ok) continue;
+      const data = await res.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+      const artistObj = results.find((r) => r.wrapperType === 'artist');
+      if (artistObj) {
+        if (!enrichedArtistId && artistObj.artistId) enrichedArtistId = artistObj.artistId;
+        if (!enrichedGenre && artistObj.primaryGenreName && !/^music$/i.test(artistObj.primaryGenreName)) {
+          enrichedGenre = artistObj.primaryGenreName;
+        }
+        if (!enrichedGenreId && artistObj.primaryGenreId) enrichedGenreId = artistObj.primaryGenreId;
+      }
+
+      const rawSongs = results.filter((r) => r && (r.trackName || r.wrapperType === 'track'));
+      for (const item of rawSongs) {
+        const mapped = _mapItunesSongItem(item, cleanArtist);
+        if (cleanArtist && !isArtistStrictMatch(mapped.artist, cleanArtist) && (!enrichedArtistId || mapped.artistId !== enrichedArtistId)) {
+          continue;
+        }
+        if (!enrichedArtistId && mapped.artistId) enrichedArtistId = mapped.artistId;
+        if (!enrichedGenre && mapped.primaryGenreName && !/^music$/i.test(mapped.primaryGenreName)) {
+          enrichedGenre = mapped.primaryGenreName;
+        }
+        collected.push(mapped);
+      }
+
+      // If primary artistId lookup already returned rich tracks, no need to spam fallback URLs
+      if (collected.length >= 6) break;
     } catch { }
   }
 
-  const seenKeys = new Set(sessionPlayedKeys);
-  if (seedTrack.id) seenKeys.add(seedTrack.id);
-  seenKeys.add(getTrackKey(seedTrack));
-  seenKeys.add(getTrackDedupeKey(seedTrack));
+  return {
+    tracks: dedupeTracks(collected),
+    enrichedArtistId,
+    enrichedGenre,
+    enrichedGenreId,
+  };
+}
 
-  const validCandidates = [];
-  const artistCounts = new Map();
-  const seedGenreLow = (seedTrack.primaryGenreName || seedTrack.genre || '').toLowerCase();
+function areGenresRelated(candGenre = '', seedGenre = '') {
+  const c = String(candGenre || '').toLowerCase().trim();
+  const s = String(seedGenre || '').toLowerCase().trim();
+  if (!c || !s || c === 'music' || s === 'music') return true;
+  if (c === s || c.includes(s) || s.includes(c)) return true;
 
-  for (let i = 0; i < rawResults.length; i++) {
-    const query = queries[i] || '';
-    const tracks = rawResults[i] || [];
+  const cTokens = c.split(/[\s/&,-]+/).filter((w) => w.length >= 3);
+  const sTokens = s.split(/[\s/&,-]+/).filter((w) => w.length >= 3);
+  if (cTokens.some((tok) => sTokens.includes(tok))) return true;
 
-    for (const track of tracks) {
-      if (!track || !track.title) continue;
-      if (isCompilationOrKaraoke(track.title, track.artist, track.album)) continue;
-      if (hasDisallowedVariant(`${track.title} ${track.album || ''}`, seedTrack.title)) continue;
+  const cId = resolveAppleGenreMeta(c).id;
+  const sId = resolveAppleGenreMeta(s).id;
+  return Boolean(cId && sId && cId === sId);
+}
 
-      if (enforceClusterArtist && query) {
-        const matchesTarget =
-          isArtistStrictMatch(track.artist, query) ||
-          isArtistStrictMatch(track.artist, seedTrack.artist);
-        if (!matchesTarget) continue;
-      } else if (seedGenreLow && seedGenreLow !== 'music' && i === queries.length) {
-        const tGenre = (track.genre || '').toLowerCase();
-        if (tGenre && tGenre !== 'music' && !tGenre.includes(seedGenreLow) && !seedGenreLow.includes(tGenre)) {
-          continue;
-        }
-      }
+/**
+ * 100% Dynamic Metadata-Driven Infinite Radio Engine
+ * - ZERO hardcoded artist clusters or static song lists.
+ * - NEVER queries recommendations using the seed track's title.
+ * - Strictly excludes same-title tracks, junk derivatives (karaoke/cover/tribute/sped up/slowed/8D/reverb/instrumental),
+ *   and tracks already in the queue or played during the current session.
+ * - Mixes 20-30% Same Artist (via artistId lookup) + 70-80% Similar Sound / Context
+ *   (related artists + primaryGenreName + active region + ±8 year release era proximity),
+ *   interleaved so no artist ever plays twice in a row.
+ */
+export async function fetchSmartRadioRecommendations(seedTrack, sessionPlayedKeys = new Set(), region = 'ID', options = {}) {
+  const signal = options?.signal || null;
+  if (!seedTrack || signal?.aborted) return [];
 
-      const normKey = getTrackKey(track);
-      const dedupeKey = getTrackDedupeKey(track);
+  const country = region === 'US' ? 'US' : 'ID';
+  const cleanSeedArtist = cleanSearchQuery('', seedTrack.artist || '').cleanArtist || (seedTrack.artist || '').trim();
+  const seedArtistId = seedTrack.artistId && !isNaN(Number(seedTrack.artistId)) ? Number(seedTrack.artistId) : null;
+  const rawSeedGenre = String(seedTrack.primaryGenreName || seedTrack.genre || '').trim();
+  const initialGenre = /^music$/i.test(rawSeedGenre) ? '' : rawSeedGenre;
+  const seedYear = extractReleaseYear(seedTrack);
 
-      if (seenKeys.has(track.id) || seenKeys.has(normKey) || seenKeys.has(dedupeKey)) {
-        continue;
-      }
+  const blacklist = new Set(sessionPlayedKeys);
+  if (seedTrack.id) blacklist.add(seedTrack.id);
+  blacklist.add(getTrackKey(seedTrack));
+  blacklist.add(getTrackDedupeKey(seedTrack));
 
-      // Max 2 tracks per artist per radio batch (and max 1 consecutive via preventConsecutiveArtists)
-      const aNorm = (track.artist || '').toLowerCase().trim();
-      const currentCount = artistCounts.get(aNorm) || 0;
-      if (currentCount >= 2) continue;
+  // 1) Fetch Same Artist popular tracks via artistId lookup (+ dynamic metadata enrichment) AND live related artists concurrently
+  const [sameArtistResult, relatedArtistNames] = await Promise.all([
+    _fetchSameArtistPopularTracks({
+      artistId: seedArtistId,
+      artistName: cleanSeedArtist,
+      country,
+      signal,
+    }),
+    _fetchRelatedArtistNames(cleanSeedArtist, signal),
+  ]);
 
-      seenKeys.add(track.id);
-      seenKeys.add(normKey);
-      seenKeys.add(dedupeKey);
-      artistCounts.set(aNorm, currentCount + 1);
+  if (signal?.aborted) return [];
 
-      validCandidates.push(track);
+  const effectiveGenre = initialGenre || sameArtistResult.enrichedGenre || '';
+  const genreMeta = resolveAppleGenreMeta(effectiveGenre);
+  const effectiveGenreId = seedTrack.primaryGenreId || sameArtistResult.enrichedGenreId || genreMeta.id;
+  const searchGenreTerm = effectiveGenre || genreMeta.broadTerm;
+
+  // 2) Concurrent Similar Sound / Context queries (strictly ZERO seed-title queries)
+  const similarFetches = [];
+
+  // 2a) Live related-artist catalog queries in active country
+  const pickedRelatedArtists = relatedArtistNames.slice(0, 4);
+  for (const relName of pickedRelatedArtists) {
+    similarFetches.push(
+      fetch(
+        `https://itunes.apple.com/search?country=${country}&media=music&entity=song&attribute=artistTerm&limit=6&term=${encodeURIComponent(relName)}`,
+        { signal: safeTimeoutSignal(4500, signal) }
+      )
+        .then((r) => (r.ok ? r.json() : { results: [] }))
+        .then((d) => ({
+          sourceTag: 'related',
+          tracks: (d.results || [])
+            .filter((item) => item?.trackName && (!relName || isArtistStrictMatch(item.artistName || '', relName)))
+            .map((item) => _mapItunesSongItem(item, relName)),
+        }))
+        .catch(() => ({ sourceTag: 'related', tracks: [] }))
+    );
+  }
+
+  // 2b) Dynamic genreTerm discovery in active country
+  if (searchGenreTerm) {
+    similarFetches.push(
+      fetch(
+        `https://itunes.apple.com/search?country=${country}&media=music&entity=song&attribute=genreTerm&limit=35&term=${encodeURIComponent(searchGenreTerm)}`,
+        { signal: safeTimeoutSignal(4500, signal) }
+      )
+        .then((r) => (r.ok ? r.json() : { results: [] }))
+        .then((d) => ({
+          sourceTag: 'genre',
+          tracks: (d.results || []).filter((i) => i?.trackName).map((i) => _mapItunesSongItem(i)),
+        }))
+        .catch(() => ({ sourceTag: 'genre', tracks: [] }))
+    );
+
+    if (genreMeta.broadTerm && genreMeta.broadTerm.toLowerCase() !== searchGenreTerm.toLowerCase()) {
+      similarFetches.push(
+        fetch(
+          `https://itunes.apple.com/search?country=${country}&media=music&entity=song&attribute=genreTerm&limit=25&term=${encodeURIComponent(genreMeta.broadTerm)}`,
+          { signal: safeTimeoutSignal(4500, signal) }
+        )
+          .then((r) => (r.ok ? r.json() : { results: [] }))
+          .then((d) => ({
+            sourceTag: 'genre',
+            tracks: (d.results || []).filter((i) => i?.trackName).map((i) => _mapItunesSongItem(i)),
+          }))
+          .catch(() => ({ sourceTag: 'genre', tracks: [] }))
+      );
     }
   }
 
-  const shuffled = [...validCandidates].sort(() => 0.5 - Math.random());
-  const distributed = preventConsecutiveArtists(shuffled, 1, seedTrack.artist);
-  return distributed.slice(0, 10);
+  // 2c) Era-scoped discovery (using decade + genre, never seed title) when releaseDate/year is known
+  if (seedYear && (searchGenreTerm || effectiveGenre)) {
+    const decade = Math.floor(seedYear / 10) * 10;
+    const eraTerm = `${searchGenreTerm || effectiveGenre} ${decade}s`.trim();
+    similarFetches.push(
+      fetch(
+        `https://itunes.apple.com/search?country=${country}&media=music&entity=song&limit=25&term=${encodeURIComponent(eraTerm)}`,
+        { signal: safeTimeoutSignal(4500, signal) }
+      )
+        .then((r) => (r.ok ? r.json() : { results: [] }))
+        .then((d) => ({
+          sourceTag: 'era',
+          tracks: (d.results || []).filter((i) => i?.trackName).map((i) => _mapItunesSongItem(i)),
+        }))
+        .catch(() => ({ sourceTag: 'era', tracks: [] }))
+    );
+  }
+
+  // 2d) Regional genre RSS chart peers
+  if (effectiveGenreId || !searchGenreTerm) {
+    similarFetches.push(
+      _fetchAppleRssGenre(country, effectiveGenreId || 14)
+        .then((rssTracks) => ({ sourceTag: 'rss', tracks: rssTracks }))
+        .catch(() => ({ sourceTag: 'rss', tracks: [] }))
+    );
+  }
+
+  const fetchedBuckets = await Promise.all(similarFetches);
+  if (signal?.aborted) return [];
+
+  // Fallback to regional Top Charts only if all dynamic genre/related sources returned empty
+  const totalSimilarRaw = fetchedBuckets.reduce((sum, b) => sum + (b.tracks?.length || 0), 0);
+  if (totalSimilarRaw === 0) {
+    try {
+      const charts = await fetchTopCharts(country, 25);
+      fetchedBuckets.push({ sourceTag: 'charts', tracks: charts });
+    } catch { }
+  }
+
+  const seenKeys = new Set(blacklist);
+
+  const isCleanFreshCandidate = (track) => {
+    if (!track || !track.title || !track.artist) return false;
+    if (isSameTitleAsSeed(track.title, seedTrack.title)) return false;
+    if (hasDisallowedRadioVariant(track, seedTrack)) return false;
+    const normKey = getTrackKey(track);
+    const dedupeKey = getTrackDedupeKey(track);
+    if (!dedupeKey || dedupeKey === '__') return false;
+    if (seenKeys.has(track.id) || seenKeys.has(normKey) || seenKeys.has(dedupeKey)) return false;
+    return true;
+  };
+
+  // Filter Same-Artist Pool cleanly
+  const cleanSameArtist = [];
+  for (const track of sameArtistResult.tracks) {
+    if (!isCleanFreshCandidate(track)) continue;
+    seenKeys.add(track.id);
+    seenKeys.add(getTrackKey(track));
+    seenKeys.add(getTrackDedupeKey(track));
+    cleanSameArtist.push(track);
+  }
+
+  // Filter & score Similar-Sound / Context Pool with strict ±8y release era proximity and genre alignment
+  const primaryInEraPool = [];
+  const neutralYearPool = [];
+  const outOfEraBackfill = [];
+
+  for (const bucket of fetchedBuckets) {
+    for (const track of bucket.tracks || []) {
+      if (!isCleanFreshCandidate(track)) continue;
+      if (cleanSeedArtist && isArtistStrictMatch(track.artist, cleanSeedArtist)) continue;
+
+      const dedupeKey = getTrackDedupeKey(track);
+      const normKey = getTrackKey(track);
+      seenKeys.add(track.id);
+      seenKeys.add(normKey);
+      seenKeys.add(dedupeKey);
+
+      const candYear = extractReleaseYear(track);
+      const yearDiff = seedYear && candYear ? Math.abs(candYear - seedYear) : null;
+      const genreMatches = effectiveGenre ? areGenresRelated(track.primaryGenreName || track.genre, effectiveGenre) : true;
+
+      let score = bucket.sourceTag === 'related' ? 40 : bucket.sourceTag === 'era' ? 28 : 20;
+      if (genreMatches) score += 25;
+      else score -= 18;
+
+      if (yearDiff !== null) {
+        if (yearDiff <= 8) {
+          score += 30 - yearDiff;
+          primaryInEraPool.push({ track, score });
+        } else {
+          score -= Math.min(25, yearDiff);
+          outOfEraBackfill.push({ track, score });
+        }
+      } else {
+        // RSS entries or items lacking year: prefer genre-matched items
+        neutralYearPool.push({ track, score });
+      }
+    }
+  }
+
+  const sortScored = (list) =>
+    [...list].sort((a, b) => b.score + Math.random() * 6 - (a.score + Math.random() * 6));
+
+  const rankedSimilarEntries = [
+    ...sortScored(primaryInEraPool),
+    ...sortScored(neutralYearPool),
+  ];
+  if (rankedSimilarEntries.length < 8) {
+    rankedSimilarEntries.push(...sortScored(outOfEraBackfill));
+  }
+
+  // Cap max 2 tracks per similar peer artist so no peer dominates the queue
+  const selectedSimilar = [];
+  const peerArtistCounts = new Map();
+  for (const { track } of rankedSimilarEntries) {
+    const aKey = normalizeArtistBucketKey(track.artist);
+    const count = peerArtistCounts.get(aKey) || 0;
+    if (count >= 2) continue;
+    peerArtistCounts.set(aKey, count + 1);
+    selectedSimilar.push(track);
+    if (selectedSimilar.length >= 8) break;
+  }
+
+  // Enforce 20–30% Same Artist vs 70–80% Similar Sound quota
+  const TARGET_TOTAL = 10;
+  let sameTarget = 0;
+  let similarTargetList = selectedSimilar;
+  if (selectedSimilar.length >= 7) {
+    // Take 7 similar + 3 same (30%) when >=3 same-artist exist and we want a rich mix,
+    // or 8 similar + 2 same (20%) — both strictly inside 20-30% Same Artist!
+    if (cleanSameArtist.length >= 3 && Math.random() < 0.5) {
+      similarTargetList = selectedSimilar.slice(0, 7);
+      sameTarget = 3;
+    } else if (cleanSameArtist.length >= 2) {
+      similarTargetList = selectedSimilar.slice(0, 8);
+      sameTarget = 2;
+    } else {
+      sameTarget = Math.min(cleanSameArtist.length, TARGET_TOTAL - selectedSimilar.length);
+    }
+  } else if (selectedSimilar.length > 0) {
+    sameTarget = Math.min(cleanSameArtist.length, Math.max(1, Math.floor((selectedSimilar.length * 3) / 7)));
+  } else {
+    sameTarget = Math.min(cleanSameArtist.length, TARGET_TOTAL);
+  }
+
+  const selectedSame = [...cleanSameArtist].sort(() => 0.5 - Math.random()).slice(0, sameTarget);
+  const combined = [...similarTargetList, ...selectedSame];
+
+  // Interleave so index 0 != seedArtist and no artist ever plays twice consecutively
+  return preventConsecutiveArtists(combined, 1, cleanSeedArtist || seedTrack.artist).slice(0, TARGET_TOTAL);
 }
 
 const _moreLikeCache = new Map();
@@ -1291,10 +1608,13 @@ export async function searchMusic(rawQuery, region = 'ID', options = {}) {
       durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
       hasKnownDuration,
       cover: cover || '',
-      audioUrl: item.previewUrl || '',
+      audioUrl: '',
       palette: getPaletteForTrack(title, artist),
       genre: item.primaryGenreName || 'Music',
-      releaseYear: item.releaseDate ? new Date(item.releaseDate).getFullYear() : 2024,
+      primaryGenreName: item.primaryGenreName || 'Music',
+      primaryGenreId: item.primaryGenreId || null,
+      releaseDate: item.releaseDate || '',
+      releaseYear: extractReleaseYear(item),
       explicit: item.trackExplicitness === 'explicit',
       artistId: item.artistId,
       collectionId: item.collectionId,
@@ -1488,11 +1808,14 @@ export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
           durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
           hasKnownDuration,
           cover: cover || '',
-          audioUrl: item.previewUrl || '',
-          previewUrl: item.previewUrl || '',
+          audioUrl: '',
+          previewUrl: '',
           palette: getPaletteForTrack(title, resolvedArtist),
           genre: item.primaryGenreName || 'Music',
-          releaseYear: item.releaseDate ? new Date(item.releaseDate).getFullYear() : 2024,
+          primaryGenreName: item.primaryGenreName || 'Music',
+          primaryGenreId: item.primaryGenreId || null,
+          releaseDate: item.releaseDate || '',
+          releaseYear: extractReleaseYear(item),
           explicit: item.trackExplicitness === 'explicit',
           artistId: item.artistId || artistId,
           source: 'itunes',
@@ -1628,7 +1951,6 @@ export async function fetchTopCharts(region = 'ID', limit = 50) {
       const artist = e['im:artist']?.label || 'Unknown Artist';
       const rawImg = e['im:image']?.[2]?.label || e['im:image']?.[1]?.label || '';
       const cover = sanitizeArtworkUrl(rawImg);
-      const previewUrl = e.link?.[1]?.attributes?.href || '';
       const rawDurLabel = e['im:duration']?.label;
       const parsedDur = rawDurLabel ? parseInt(rawDurLabel, 10) : 0;
       const hasKnownDuration = Number.isFinite(parsedDur) && parsedDur > 0;
@@ -1638,6 +1960,10 @@ export async function fetchTopCharts(region = 'ID', limit = 50) {
           : parsedDur
         : 0;
       const genre = e.category?.attributes?.label || 'Pop';
+      const primaryGenreId = e.category?.attributes?.['im:id'] || null;
+      const releaseDate = e['im:releaseDate']?.label || '';
+      const releaseYear = extractReleaseYear({ releaseDate });
+      const artistId = extractAppleRssArtistId(e);
       const rank = idx + 1;
       const trend = idx === 0 ? 'HOT' : idx < 3 ? '▲' : idx % 5 === 0 ? 'NEW' : idx % 2 === 0 ? '▲' : '▼';
 
@@ -1645,14 +1971,19 @@ export async function fetchTopCharts(region = 'ID', limit = 50) {
         id: `chart_${regCode}_${e.id?.attributes?.['im:id'] || idx}`,
         title,
         artist,
+        artistId,
         album: e['im:collection']?.['im:name']?.label || title,
         cover,
         duration,
         durationFormatted: hasKnownDuration ? formatDuration(duration) : '',
         hasKnownDuration,
-        previewUrl,
-        audioUrl: previewUrl,
+        previewUrl: '',
+        audioUrl: '',
         genre,
+        primaryGenreName: genre,
+        primaryGenreId,
+        releaseDate,
+        releaseYear,
         rank,
         trend,
         region: regCode.toUpperCase(),
@@ -1730,9 +2061,12 @@ export async function fetchAlbumTracks(collectionId, region = 'ID') {
         durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
         hasKnownDuration,
         cover: cover || '',
-        audioUrl: item.previewUrl || '',
-        previewUrl: item.previewUrl || '',
+        audioUrl: '',
+        previewUrl: '',
         genre: item.primaryGenreName || 'Music',
+        primaryGenreName: item.primaryGenreName || 'Music',
+        releaseDate: item.releaseDate || '',
+        releaseYear: extractReleaseYear(item),
         palette: getPaletteForTrack(title, artist),
         artistId: item.artistId,
         collectionId: item.collectionId,
@@ -1889,10 +2223,14 @@ function _mapItunesSongItem(item, fallbackArtist = '') {
     duration: durationSec,
     durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
     hasKnownDuration,
-    previewUrl: item.previewUrl || '',
-    audioUrl: item.resolvedStreamUrl || item.previewUrl || '',
+    previewUrl: '',
+    audioUrl: item.resolvedStreamUrl || '',
     resolvedStreamUrl: item.resolvedStreamUrl || '',
     genre: item.primaryGenreName || 'Music',
+    primaryGenreName: item.primaryGenreName || 'Music',
+    primaryGenreId: item.primaryGenreId || null,
+    releaseDate: item.releaseDate || '',
+    releaseYear: extractReleaseYear(item),
     palette: getPaletteForTrack(title, artist),
     artistId: item.artistId,
     collectionId: item.collectionId,
@@ -1972,7 +2310,6 @@ async function _fetchAppleRssGenre(region = 'ID', rssGenreId = 14) {
       const title = e['im:name']?.label || 'Untitled';
       const artist = e['im:artist']?.label || 'Unknown Artist';
       const rawImg = e['im:image']?.[2]?.label || e['im:image']?.[1]?.label || '';
-      const previewUrl = e.link?.[1]?.attributes?.href || '';
       const rawDurLabel = e['im:duration']?.label;
       const parsedDur = rawDurLabel ? parseInt(rawDurLabel, 10) : 0;
       const hasKnownDuration = Number.isFinite(parsedDur) && parsedDur > 0;
@@ -1990,9 +2327,14 @@ async function _fetchAppleRssGenre(region = 'ID', rssGenreId = 14) {
         duration,
         durationFormatted: hasKnownDuration ? formatDuration(duration) : '',
         hasKnownDuration,
-        previewUrl,
-        audioUrl: previewUrl,
+        previewUrl: '',
+        audioUrl: '',
+        artistId: extractAppleRssArtistId(e),
         genre: e.category?.attributes?.label || 'Music',
+        primaryGenreName: e.category?.attributes?.label || 'Music',
+        primaryGenreId: e.category?.attributes?.['im:id'] || null,
+        releaseDate: e['im:releaseDate']?.label || '',
+        releaseYear: extractReleaseYear({ releaseDate: e['im:releaseDate']?.label }),
         palette: getPaletteForTrack(title, artist),
       };
     });
@@ -2046,14 +2388,14 @@ async function _collectUniqueTracks(queries = [], region = 'ID', maxPerQuery = 1
 const CATEGORY_QUERIES = {
   'Indo Hits': [
     'Tulus Hati Hati di Jalan',
-    'Mahalini Sial',
+    'Mahalini Melawan Restu',
     'Nadin Amizah Bertaut',
     'Dewa 19 Kangen',
     'Sheila On 7 Dan',
     'Hindia Evaluasi',
     'Noah Separuh Aku',
     'Raisa Kali Kedua',
-    'Sal Priadi Gala Bunga Matahari',
+    'Sal Priadi Dari Planet Lain',
     'Bernadya Satu Bulan',
     'Juicy Luicy Lantas',
     'Lyodra Pesan Terakhir',
@@ -2133,7 +2475,7 @@ const GENRE_QUERIES = {
   },
   g7: ["Queen Don't Stop Me Now", 'Coldplay Viva La Vida', 'Imagine Dragons Believer', 'Bon Jovi Livin On A Prayer', 'U2 With Or Without You', 'The Killers Mr Brightside', 'Queen We Are The Champions', 'Coldplay Fix You'],
   g8: {
-    ID: ['Adele Someone Like You', 'Glenn Fredly Januari', 'Chrisye Seperti Yang Kau Minta', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Mahalini Sial', 'Judika Aku Yang Tersakiti', 'Bruno Mars When I Was Your Man'],
+    ID: ['Adele Someone Like You', 'Glenn Fredly Januari', 'Chrisye Seperti Yang Kau Minta', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Mahalini Melawan Restu', 'Judika Aku Yang Tersakiti', 'Bruno Mars When I Was Your Man'],
     US: ['Adele Someone Like You', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Bruno Mars When I Was Your Man', 'Billie Eilish What Was I Made For', 'Olivia Rodrigo Drivers License', 'Ed Sheeran All of the Stars', 'Coldplay The Scientist'],
   },
 };

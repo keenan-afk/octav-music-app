@@ -20,6 +20,7 @@ const {
   cleanSearchQuery,
   isArtistStrictMatch,
   isCompilationOrKaraoke,
+  isPreviewAudioUrl,
   isValidDecryptedStreamUrl,
   streamCache,
   fetchCategoryFeed,
@@ -656,6 +657,203 @@ test('Apple RSS chart entries without im:duration resolve full streams instead o
       'https://aac.saavncdn.com/577/50357bdca24137c59fe4d4c247a33f0c_320.mp4',
       'Track without RSS duration must resolve 101s full stream instead of 30s preview fallback'
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchSmartRadioRecommendations uses artistId + metadata context (20-30% same, 70-80% ±8y peers), never queries seed title, and blocks same-title/junk variants', async () => {
+  const originalFetch = globalThis.fetch;
+  const calledUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const str = String(url);
+    calledUrls.push(str);
+
+    // Same Artist lookup by artistId=106621
+    if (str.includes('/lookup?id=106621')) {
+      return {
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'artist',
+              artistId: 106621,
+              artistName: "Guns N' Roses",
+              primaryGenreName: 'Hard Rock',
+              primaryGenreId: 21,
+            },
+            {
+              wrapperType: 'track',
+              trackId: 9001,
+              artistId: 106621,
+              trackName: "Sweet Child O' Mine (2022 Remaster)",
+              artistName: "Guns N' Roses",
+              collectionName: 'Greatest Hits',
+              primaryGenreName: 'Hard Rock',
+              releaseDate: '1987-07-21T07:00:00Z',
+              trackTimeMillis: 356000,
+              previewUrl: 'https://audio.example.com/same-title.m4a',
+            },
+            {
+              wrapperType: 'track',
+              trackId: 9002,
+              artistId: 106621,
+              trackName: 'November Rain',
+              artistName: "Guns N' Roses",
+              collectionName: 'Use Your Illusion I',
+              primaryGenreName: 'Hard Rock',
+              releaseDate: '1991-09-17T07:00:00Z',
+              trackTimeMillis: 537000,
+              previewUrl: 'https://audio.example.com/nr.m4a',
+            },
+            {
+              wrapperType: 'track',
+              trackId: 9003,
+              artistId: 106621,
+              trackName: 'Paradise City',
+              artistName: "Guns N' Roses",
+              collectionName: 'Appetite For Destruction',
+              primaryGenreName: 'Hard Rock',
+              releaseDate: '1987-07-21T07:00:00Z',
+              trackTimeMillis: 406000,
+              previewUrl: 'https://audio.example.com/pc.m4a',
+            },
+            {
+              wrapperType: 'track',
+              trackId: 9004,
+              artistId: 106621,
+              trackName: 'Welcome to the Jungle',
+              artistName: "Guns N' Roses",
+              collectionName: 'Appetite For Destruction',
+              primaryGenreName: 'Hard Rock',
+              releaseDate: '1987-07-21T07:00:00Z',
+              trackTimeMillis: 273000,
+              previewUrl: 'https://audio.example.com/wtj.m4a',
+            },
+          ],
+        }),
+      };
+    }
+
+    // Genre / Era search returns mix of junk versions, out-of-era tracks, same-title covers, and clean ±8y peers
+    if (str.includes('itunes.apple.com/search')) {
+      return {
+        ok: true,
+        json: async () => ({
+          results: [
+            // Same normalized title by peer / cover act -> MUST reject
+            {
+              wrapperType: 'track',
+              trackId: 9100,
+              trackName: "Sweet Child O' Mine",
+              artistName: 'Sheryl Crow',
+              collectionName: 'C\'mon',
+              primaryGenreName: 'Rock',
+              releaseDate: '1999-01-01T00:00:00Z',
+              trackTimeMillis: 230000,
+              previewUrl: 'https://audio.example.com/crow.m4a',
+            },
+            // Junk versions -> MUST reject
+            { wrapperType: 'track', trackId: 9101, trackName: 'Enter Sandman (Karaoke)', artistName: 'Metallica', primaryGenreName: 'Hard Rock', releaseDate: '1991-01-01Z', trackTimeMillis: 240000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9102, trackName: 'Livin on a Prayer (Sped Up)', artistName: 'Bon Jovi', primaryGenreName: 'Hard Rock', releaseDate: '1986-01-01Z', trackTimeMillis: 200000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9103, trackName: 'Dream On [8D Audio]', artistName: 'Aerosmith', primaryGenreName: 'Hard Rock', releaseDate: '1987-01-01Z', trackTimeMillis: 240000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9104, trackName: 'Back In Black (Slowed + Reverb)', artistName: 'AC/DC', primaryGenreName: 'Hard Rock', releaseDate: '1985-01-01Z', trackTimeMillis: 240000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9105, trackName: 'Smells Like Teen Spirit (Instrumental)', artistName: 'Nirvana', primaryGenreName: 'Rock', releaseDate: '1991-01-01Z', trackTimeMillis: 240000, previewUrl: 'x' },
+            // Out-of-era (> ±8y from 1987) track -> should NOT displace the 8 in-era clean peers
+            { wrapperType: 'track', trackId: 9106, trackName: 'Modern Synth Track', artistName: 'New Wave 2025', primaryGenreName: 'Hard Rock', releaseDate: '2025-01-01T00:00:00Z', trackTimeMillis: 210000, previewUrl: 'x' },
+            // 8 clean peer tracks across multiple artists within ±8y of 1987
+            { wrapperType: 'track', trackId: 9201, trackName: 'Enter Sandman', artistName: 'Metallica', primaryGenreName: 'Hard Rock', releaseDate: '1991-08-12T00:00:00Z', trackTimeMillis: 331000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9202, trackName: 'Livin on a Prayer', artistName: 'Bon Jovi', primaryGenreName: 'Hard Rock', releaseDate: '1986-10-31T00:00:00Z', trackTimeMillis: 249000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9203, trackName: 'Thunderstruck', artistName: 'AC/DC', primaryGenreName: 'Hard Rock', releaseDate: '1990-09-10T00:00:00Z', trackTimeMillis: 292000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9204, trackName: 'Love in an Elevator', artistName: 'Aerosmith', primaryGenreName: 'Hard Rock', releaseDate: '1989-08-15T00:00:00Z', trackTimeMillis: 321000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9205, trackName: 'Smells Like Teen Spirit', artistName: 'Nirvana', primaryGenreName: 'Rock', releaseDate: '1991-09-10T00:00:00Z', trackTimeMillis: 301000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9206, trackName: 'Alive', artistName: 'Pearl Jam', primaryGenreName: 'Rock', releaseDate: '1991-07-07T00:00:00Z', trackTimeMillis: 340000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9207, trackName: 'Pour Some Sugar on Me', artistName: 'Def Leppard', primaryGenreName: 'Hard Rock', releaseDate: '1987-09-08T00:00:00Z', trackTimeMillis: 292000, previewUrl: 'x' },
+            { wrapperType: 'track', trackId: 9208, trackName: 'Here I Go Again', artistName: 'Whitesnake', primaryGenreName: 'Hard Rock', releaseDate: '1987-04-07T00:00:00Z', trackTimeMillis: 274000, previewUrl: 'x' },
+          ],
+        }),
+      };
+    }
+
+    return { ok: true, json: async () => ({ feed: { entry: [] }, results: [] }) };
+  };
+
+  try {
+    const seed = {
+      id: 'seed-gnr-sweet',
+      artistId: 106621,
+      title: "Sweet Child O' Mine",
+      artist: "Guns N' Roses",
+      primaryGenreName: 'Hard Rock',
+      releaseDate: '1987-07-21T07:00:00Z',
+    };
+    const recs = await fetchSmartRadioRecommendations(seed, new Set(), 'US');
+
+    // 1. NEVER query using seed track title
+    for (const u of calledUrls) {
+      assert.equal(u.toLowerCase().includes('sweet%20child'), false, `Query leaked seed title: ${u}`);
+      assert.equal(u.toLowerCase().includes('sweet child'), false, `Query leaked seed title: ${u}`);
+    }
+    assert.ok(calledUrls.some((u) => u.includes('/lookup?id=106621')), 'Must query same-artist via artistId lookup');
+
+    // 2. Reject same-title, junk versions, and out-of-era tracks
+    assert.equal(recs.length, 10);
+    assert.equal(recs.some((t) => t.title.toLowerCase().includes('sweet child')), false, 'Must reject all tracks sharing seed title');
+    assert.equal(recs.some((t) => /karaoke|sped up|8d|slowed|reverb|instrumental|cover|tribute/i.test(t.title)), false, 'Must block junk versions');
+    assert.equal(recs.some((t) => t.id === 'itunes-9106'), false, 'Out-of-era 2025 track must not beat ±8y in-era peers');
+
+    // 3. 20-30% same artist, 70-80% similar peers, interleaved with index 0 != seed artist
+    const sameArtistCount = recs.filter((t) => t.artist === "Guns N' Roses").length;
+    assert.ok(sameArtistCount >= 2 && sameArtistCount <= 3, `Expected 20-30% same-artist (2-3 of 10), got ${sameArtistCount}`);
+    assert.notEqual(recs[0].artist, "Guns N' Roses", 'First Up Next track should differ from seed artist');
+    for (let i = 1; i < recs.length; i++) {
+      assert.notEqual(recs[i].artist.toLowerCase(), recs[i - 1].artist.toLowerCase(), 'No artist may play twice in a row');
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('resolveAudioStream NEVER returns 30s Apple/Spotify preview URLs and pickBestStreamCandidate handles bilingual + collab tracks', async () => {
+  assert.equal(isPreviewAudioUrl('https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview116/v4/sample.m4a'), true);
+  assert.equal(isPreviewAudioUrl('https://aac.saavncdn.com/015/7c65d7755d290a85a4b9a1234567890a_320.mp4'), false);
+
+  // Bilingual parenthetical match ("기립 (GiiiRIP)") & unordered collaborations ("Lady Gaga & Bruno Mars" vs "Bruno Mars, Lady Gaga")
+  const bilingualPool = [
+    {
+      name: '기립 (GiiiRIP)',
+      subtitle: 'BIGBANG - 기립 (GiiiRIP)',
+      primaryArtists: 'BIGBANG',
+      duration: 164,
+      downloadUrl: [{ quality: '320kbps', link: 'https://aac.saavncdn.com/015/99999999999999999999999999999999_320.mp4' }],
+    },
+    {
+      name: 'Die With A Smile',
+      subtitle: 'Bruno Mars, Lady Gaga - Die With A Smile',
+      primaryArtists: 'Bruno Mars, Lady Gaga',
+      duration: 251,
+      downloadUrl: [{ quality: '320kbps', link: 'https://aac.saavncdn.com/015/88888888888888888888888888888888_320.mp4' }],
+    },
+  ];
+  assert.ok(pickBestStreamCandidate(bilingualPool, 'GiiiRIP', 'BIGBANG', 164), 'Should match bilingual parenthetical title');
+  assert.ok(pickBestStreamCandidate(bilingualPool, 'Die With A Smile', 'Lady Gaga & Bruno Mars', 251), 'Should match unordered collaborator order');
+
+  // Strict ZERO-PREVIEW guarantee: when mirrors return empty, resolveAudioStream must NOT return a 30s preview fallbackUrl
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    headers: { get: () => 'application/json' },
+    json: async () => ({ data: { results: [] } }),
+  });
+  try {
+    const url = await resolveAudioStream(
+      'Nonexistent Preview Guard Song',
+      'Unknown Guard Artist',
+      'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview/v4/30s.m4a',
+      210
+    );
+    assert.equal(url, '', 'Must return empty string rather than falling back to 30s Apple preview');
   } finally {
     globalThis.fetch = originalFetch;
   }

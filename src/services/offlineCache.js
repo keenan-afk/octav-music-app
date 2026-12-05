@@ -1,4 +1,4 @@
-import { resolveFullAudioStream } from './musicApi';
+import { isPreviewAudioUrl, resolveFullAudioStream } from './musicApi';
 
 const CACHE_NAME = 'octav-offline-audio-v1';
 const STORAGE_KEY_DOWNLOADS = 'octav_downloaded_playlists';
@@ -62,10 +62,9 @@ export async function downloadPlaylistOffline(playlist, tracks = [], onProgress)
       const streamUrl =
         track.resolvedStreamUrl ||
         (await resolveFullAudioStream(track)) ||
-        track.audioUrl ||
-        track.previewUrl;
+        track.audioUrl;
 
-      if (!streamUrl || streamUrl.includes('AudioPreview') || streamUrl.includes('mzstatic')) {
+      if (!streamUrl || isPreviewAudioUrl(streamUrl)) {
         continue;
       }
 

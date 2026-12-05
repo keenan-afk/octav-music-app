@@ -301,7 +301,7 @@ export function SearchView({
                       if (isThisSelected) {
                         onTogglePlayPause?.();
                       } else {
-                        onSelectTrack(track, results);
+                        onSelectTrack(track, null, false, { resetQueue: true });
                       }
                     }}
                     className={`group relative flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all duration-150 active:scale-[0.99] border ${
