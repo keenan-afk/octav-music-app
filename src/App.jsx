@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
-import { LayoutGroup, AnimatePresence, motion, useMotionValue, useTransform, animate } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { AmbientCanvas } from './components/AmbientCanvas';
 import { MiniPlayerIsland } from './components/MiniPlayerIsland';
@@ -7,7 +7,6 @@ import { NowPlayingSheet } from './components/NowPlayingSheet';
 import { FloatingTabDock } from './components/FloatingTabDock';
 import { HomeView } from './components/HomeView';
 import { Toast } from './components/Toast';
-import { PLAYER_MORPH_SPRING } from './utils/motionConfig';
 import { useAuth } from './context/useAuth';
 import { useAudioController } from './hooks/useAudioController';
 import { usePlaylists } from './hooks/usePlaylists';
@@ -52,26 +51,6 @@ export function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [selectedPlaylist, setSelectedPlaylist] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
-
-  // Continuous finger-tracking + spring depth progress for iOS background scale/dim
-  const playerDepthProgress = useMotionValue(0);
-  const bgScale = useTransform(playerDepthProgress, [0, 1], [1, 0.94]);
-  const bgOpacity = useTransform(playerDepthProgress, [0, 1], [1, 0.55]);
-  const bgRadius = useTransform(playerDepthProgress, [0, 1], [0, 24]);
-  const dockY = useTransform(playerDepthProgress, [0, 1], [0, 32]);
-  const dockOpacity = useTransform(playerDepthProgress, [0, 1], [1, 0]);
-
-  useEffect(() => {
-    const controls = animate(playerDepthProgress, isExpanded ? 1 : 0, PLAYER_MORPH_SPRING);
-    return () => controls.stop();
-  }, [isExpanded, playerDepthProgress]);
-
-  const handlePlayerDragProgress = useCallback(
-    (ratio) => {
-      playerDepthProgress.set(Math.min(1, Math.max(0, ratio)));
-    },
-    [playerDepthProgress]
-  );
   const [isSpatialModalOpen, setIsSpatialModalOpen] = useState(false);
 
   // Artist Discography Sheet
@@ -232,11 +211,8 @@ export function App() {
 
       {/* Mobile Shell: Full viewport on mobile, locked max-w-[430px] with Sleek Device Frame on desktop */}
       <div className="relative w-full max-w-full sm:max-w-[430px] h-[100dvh] sm:h-[94dvh] max-h-none sm:max-h-[920px] bg-[#050507] sm:rounded-[52px] sm:border-[10px] sm:border-[#16161c] sm:ring-1 sm:ring-white/10 sm:shadow-[0_30px_90px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col z-10">
-        {/* Background iOS Sheet Depth Layer (scales to 0.94 & dims to 0.55 when player expands) */}
-        <motion.div
-          style={{ scale: bgScale, opacity: bgOpacity, borderRadius: bgRadius }}
-          className="relative flex-1 flex flex-col overflow-hidden origin-center will-change-transform bg-[#050507]"
-        >
+        {/* Transform-free Main Background Layer (keeps Chromium backdrop-filter active 100%) */}
+        <div className="relative flex-1 flex flex-col overflow-hidden bg-[#050507]">
           {/* Dynamic Ambient Color Bleed Canvas behind UI (z-0) */}
           <AmbientCanvas currentTrack={audio.currentTrack} />
 
@@ -332,12 +308,11 @@ export function App() {
 
           {/* Separation Layer: Fixed Bottom Ambient Vignette behind floating bars */}
           <div className="pointer-events-none absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-[#050507] via-[#050507]/85 to-transparent z-30" />
-        </motion.div>
+        </div>
 
-        {/* Bottom Floating Liquid Tab Dock (slides smoothly down out of sight as Full Player expands) */}
+        {/* Bottom Floating Liquid Tab Dock */}
         <FloatingTabDock
           activeTab={activeTab}
-          dockStyle={{ y: dockY, opacity: dockOpacity }}
           interactive={!isExpanded}
           onSelectTab={(tab) => {
             setSelectedPlaylist(null);
@@ -345,70 +320,79 @@ export function App() {
           }}
         />
 
-        {/* Shared-Element Morphing Transition between Mini-Player Island & Full-Screen Player */}
-        <LayoutGroup id="octav-player-morph">
-          <AnimatePresence initial={false}>
-            {audio.currentTrack && !isExpanded && (
-              <MiniPlayerIsland
-                key="mini-player"
-                currentTrack={audio.currentTrack}
-                isPlaying={audio.isPlaying}
-                progress={audio.progress}
-                isLiked={audio.isLiked}
-                onTogglePlayPause={audio.togglePlayPause}
-                onToggleLike={audio.toggleLike}
-                onExpandSheet={() => setIsExpanded(true)}
-                onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
-                onOpenQueue={() => setIsQueueOpen(true)}
-                onDragProgress={handlePlayerDragProgress}
-              />
-            )}
+        {/* Persistent Smoked Liquid Glass Mini-Player Island */}
+        {audio.currentTrack && (
+          <MiniPlayerIsland
+            currentTrack={audio.currentTrack}
+            isPlaying={audio.isPlaying}
+            isHidden={isExpanded}
+            progress={audio.progress}
+            isLiked={audio.isLiked}
+            onTogglePlayPause={audio.togglePlayPause}
+            onToggleLike={audio.toggleLike}
+            onExpandSheet={() => setIsExpanded(true)}
+            onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
+            onOpenQueue={() => setIsQueueOpen(true)}
+          />
+        )}
 
-            {audio.currentTrack && isExpanded && (
-              <NowPlayingSheet
-                key="full-player"
-                isOpen={isExpanded}
-                isExpanded={isExpanded}
-                onClose={() => setIsExpanded(false)}
-                currentTrack={audio.currentTrack}
-                isPlaying={audio.isPlaying}
-                currentTime={audio.currentTime}
-                duration={audio.duration}
-                progress={audio.progress}
-                isLiked={audio.isLiked}
-                isShuffle={audio.isShuffle}
-                setIsShuffle={audio.setIsShuffle}
-                repeatMode={audio.repeatMode}
-                setRepeatMode={audio.setRepeatMode}
-                onTogglePlayPause={audio.togglePlayPause}
-                onNextTrack={audio.nextTrack}
-                onPrevTrack={audio.prevTrack}
-                onSeekTo={audio.seekTo}
-                onToggleLike={audio.toggleLike}
-                onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
-                onOpenEQ={() => setIsAudioEQOpen(true)}
-                onOpenStudio={() => setIsPracticeStudioOpen(true)}
-                onOpenLyricsShare={() => setIsLyricsShareOpen(true)}
-                onOpenArtist={handleOpenArtist}
-                onOpenQueue={() => setIsQueueOpen(true)}
-                loopA={audio.loopA}
-                loopB={audio.loopB}
-                onOpenActionSheet={openActionSheet}
-                onShowToast={showToast}
-                formatTime={audio.formatTime}
-                formatRemainingTime={audio.formatRemainingTime}
-                volume={audio.volume}
-                isMuted={audio.isMuted}
-                onChangeVolume={audio.setVolume}
-                onToggleMute={audio.toggleMute}
-                activePlaylistTitle={currentActivePlaylist?.title || "Now Playing"}
-                isFollowingArtist={followedManager.isFollowingArtist}
-                onToggleFollowArtist={followedManager.toggleFollowArtist}
-                onDragProgress={handlePlayerDragProgress}
-              />
-            )}
-          </AnimatePresence>
-        </LayoutGroup>
+        {/* Dimmed Backdrop Scrim behind sliding Full-Screen Player Sheet */}
+        <AnimatePresence>
+          {audio.currentTrack && isExpanded && (
+            <motion.div
+              key="player-backdrop-scrim"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setIsExpanded(false)}
+              className="absolute inset-0 z-40 bg-black/60"
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Full-Screen Now Playing Sheet (Slide-Up / Pull-Down) */}
+        {audio.currentTrack && (
+          <NowPlayingSheet
+            isOpen={isExpanded}
+            isExpanded={isExpanded}
+            onClose={() => setIsExpanded(false)}
+            currentTrack={audio.currentTrack}
+            isPlaying={audio.isPlaying}
+            currentTime={audio.currentTime}
+            duration={audio.duration}
+            progress={audio.progress}
+            isLiked={audio.isLiked}
+            isShuffle={audio.isShuffle}
+            setIsShuffle={audio.setIsShuffle}
+            repeatMode={audio.repeatMode}
+            setRepeatMode={audio.setRepeatMode}
+            onTogglePlayPause={audio.togglePlayPause}
+            onNextTrack={audio.nextTrack}
+            onPrevTrack={audio.prevTrack}
+            onSeekTo={audio.seekTo}
+            onToggleLike={audio.toggleLike}
+            onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
+            onOpenEQ={() => setIsAudioEQOpen(true)}
+            onOpenStudio={() => setIsPracticeStudioOpen(true)}
+            onOpenLyricsShare={() => setIsLyricsShareOpen(true)}
+            onOpenArtist={handleOpenArtist}
+            onOpenQueue={() => setIsQueueOpen(true)}
+            loopA={audio.loopA}
+            loopB={audio.loopB}
+            onOpenActionSheet={openActionSheet}
+            onShowToast={showToast}
+            formatTime={audio.formatTime}
+            formatRemainingTime={audio.formatRemainingTime}
+            volume={audio.volume}
+            isMuted={audio.isMuted}
+            onChangeVolume={audio.setVolume}
+            onToggleMute={audio.toggleMute}
+            activePlaylistTitle={currentActivePlaylist?.title || "Now Playing"}
+            isFollowingArtist={followedManager.isFollowingArtist}
+            onToggleFollowArtist={followedManager.toggleFollowArtist}
+          />
+        )}
 
         {/* iOS Home Indicator Bar (desktop device bezel preview only) */}
         <div className="hidden sm:flex relative z-40 pb-2 items-center justify-center pointer-events-none">

@@ -19,7 +19,7 @@ const DRAG_THRESHOLD_PX = 5;
  * - Hold or scrub horizontally to slide the clear refractive lens left/right across tabs,
  *   morphing cleanly with clear glass specular highlights (DROPLET_SPRING).
  */
-export function FloatingTabDock({ activeTab, onSelectTab, dockStyle = undefined, interactive = true }) {
+export function FloatingTabDock({ activeTab, onSelectTab, interactive = true }) {
   const trackRef = useRef(null);
   const holdTimerRef = useRef(null);
   const pointerStateRef = useRef({
@@ -208,18 +208,21 @@ export function FloatingTabDock({ activeTab, onSelectTab, dockStyle = undefined,
   const focusedIndex = isScrubbing && hoverIndex !== null ? hoverIndex : activeIndex;
 
   return (
-    <motion.div
-      className={`absolute inset-x-3 z-40 select-none will-change-transform ${
-        interactive ? 'pointer-events-auto' : 'pointer-events-none'
+    <div
+      className={`absolute inset-x-3 z-40 select-none transition-opacity duration-200 ${
+        interactive ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
       style={{
         bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-        ...dockStyle,
       }}
     >
       <nav
         aria-label="Primary Navigation"
-        className="liquid-glass-dock rounded-full p-1.5 h-16"
+        className="bg-[#0E0E13]/88 backdrop-blur-2xl rounded-full p-1.5 h-16"
+        style={{
+          WebkitBackdropFilter: 'blur(40px)',
+          boxShadow: 'inset 0 1px 0.5px rgba(255,255,255,0.28), 0 14px 40px rgba(0,0,0,0.55)',
+        }}
       >
         <div
           ref={trackRef}
@@ -238,9 +241,6 @@ export function FloatingTabDock({ activeTab, onSelectTab, dockStyle = undefined,
             style={{
               width: `${100 / DOCK_TABS.length}%`,
               x: slotWidth > 0 ? springX : `${activeIndex * 100}%`,
-              background: isScrubbing
-                ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 48%, rgba(255, 255, 255, 0.16) 100%)'
-                : 'linear-gradient(160deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.14) 100%)',
               backdropFilter: isScrubbing
                 ? 'blur(26px) saturate(220%) brightness(1.16)'
                 : 'blur(24px) saturate(205%) brightness(1.08)',
@@ -248,15 +248,17 @@ export function FloatingTabDock({ activeTab, onSelectTab, dockStyle = undefined,
                 ? 'blur(26px) saturate(220%) brightness(1.16)'
                 : 'blur(24px) saturate(205%) brightness(1.08)',
               boxShadow: isScrubbing
-                ? 'inset 0 2px 1.2px rgba(255, 255, 255, 0.94), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34), inset 1.5px 0 1px rgba(255, 255, 255, 0.28), inset -1px 0 1px rgba(255, 255, 255, 0.18), 0 10px 28px rgba(0, 0, 0, 0.48)'
-                : 'inset 0 1.5px 1px rgba(255, 255, 255, 0.76), inset 0 -1px 1.2px rgba(255, 255, 255, 0.22), inset 1px 0 0.5px rgba(255, 255, 255, 0.2), 0 6px 20px rgba(0, 0, 0, 0.34)',
+                ? 'inset 0 1.5px 1px rgba(255,255,255,0.85), inset 0 -1.5px 1.5px rgba(255,255,255,0.34), inset 1.5px 0 1px rgba(255,255,255,0.28), 0 10px 28px rgba(0,0,0,0.48)'
+                : 'inset 0 1.5px 1px rgba(255,255,255,0.65), inset 0 -1px 1.2px rgba(255,255,255,0.18), inset 1px 0 0.5px rgba(255,255,255,0.18), 0 6px 20px rgba(0,0,0,0.36)',
             }}
             animate={{
               scaleX: isScrubbing ? 1.08 : 1,
               scaleY: isScrubbing ? 1.15 : 1,
             }}
             transition={DROPLET_SPRING}
-            className="absolute top-0 bottom-0 left-0 rounded-full pointer-events-none z-10 overflow-hidden"
+            className={`absolute top-0 bottom-0 left-0 rounded-full pointer-events-none z-10 overflow-hidden ${
+              isScrubbing ? 'bg-white/[0.20]' : 'bg-white/[0.15]'
+            }`}
           >
             {/* Internal Liquid Glass Top Specular Crescent */}
             <motion.div
@@ -304,7 +306,7 @@ export function FloatingTabDock({ activeTab, onSelectTab, dockStyle = undefined,
           })}
         </div>
       </nav>
-    </motion.div>
+    </div>
   );
 }
 
