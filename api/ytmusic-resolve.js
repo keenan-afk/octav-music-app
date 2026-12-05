@@ -21,6 +21,7 @@ const BANNED_VARIANT_PATTERNS = [
   /\bfunkot\b/i,
   /\bkoplo\b/i,
   /\bdj\b/i,
+  /\breprise\b/i,
 ];
 
 function normalizeText(str = '') {

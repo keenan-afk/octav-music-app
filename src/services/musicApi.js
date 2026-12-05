@@ -410,6 +410,7 @@ const STREAM_VARIANT_PATTERNS = [
   { key: 'cover', re: /\bcover\b/i },
   { key: 'karaoke', re: /\bkaraoke\b/i },
   { key: 'tribute', re: /\btribute\b/i },
+  { key: 'reprise', re: /\breprise\b/i },
   { key: 'piano', re: /\bpiano\b/i },
   { key: 'violin', re: /\bviolin\b/i },
   { key: 'cello', re: /\bcello\b/i },
