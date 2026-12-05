@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { syncUserDataToCloud, fetchUserDataFromCloud } from '../services/supabaseClient';
 
 const STORAGE_KEY_FOLLOWED = 'octav_followed_artists';
@@ -7,7 +7,10 @@ const LEGACY_STORAGE_KEY_FOLLOWED = 'vetra_followed_artists';
 export function useFollowedArtists(user = null) {
   const userId = user?.id || null;
   const isSupabaseUser = Boolean(user?.isSupabase);
-  const cloudFollowedInitial = user?.cloudLibrary?.followedArtists || null;
+  const cloudFollowedInitialRef = useRef(user?.cloudLibrary?.followedArtists || null);
+  useEffect(() => {
+    cloudFollowedInitialRef.current = user?.cloudLibrary?.followedArtists || null;
+  }, [user?.id, user?.cloudLibrary]);
 
   const getStorageKey = useCallback(
     () => (userId ? `octav_user_${userId}_followed_artists` : STORAGE_KEY_FOLLOWED),
@@ -53,7 +56,7 @@ export function useFollowedArtists(user = null) {
       if (!userId || !isSupabaseUser) return;
       try {
         const cloud = await fetchUserDataFromCloud();
-        const cloudList = cloud?.followedArtists || cloudFollowedInitial;
+        const cloudList = cloud?.followedArtists || cloudFollowedInitialRef.current;
         if (active && Array.isArray(cloudList) && cloudList.length > 0) {
           const merged = Array.from(new Set([...localList, ...cloudList]));
           setFollowedArtists(merged);
@@ -68,7 +71,7 @@ export function useFollowedArtists(user = null) {
     return () => {
       active = false;
     };
-  }, [userId, isSupabaseUser, cloudFollowedInitial, getStorageKey]);
+  }, [userId, isSupabaseUser, getStorageKey]);
 
   const isFollowingArtist = useCallback(
     (artistName) => {

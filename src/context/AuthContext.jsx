@@ -39,7 +39,20 @@ export function AuthProvider({ children }) {
           const formatted = authService.formatSupabaseUser(session.user);
           authService.saveSession(formatted);
           authService.migrateGuestDataToUser(formatted.id);
-          setUser(formatted);
+          // Ignore background USER_UPDATED metadata-write echoes when user identity/profile is unchanged
+          setUser((prev) => {
+            if (
+              event === 'USER_UPDATED' &&
+              prev &&
+              prev.id === formatted.id &&
+              prev.displayName === formatted.displayName &&
+              prev.avatar === formatted.avatar &&
+              prev.email === formatted.email
+            ) {
+              return prev;
+            }
+            return formatted;
+          });
         } else if (event === 'SIGNED_OUT') {
           authService.saveSession(null);
           setUser(null);

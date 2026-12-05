@@ -7,7 +7,10 @@ const LEGACY_STORAGE_KEY_PLAYLISTS = 'spotify_liquid_custom_playlists';
 export function usePlaylists(user = null) {
   const userId = user?.id || null;
   const isSupabaseUser = Boolean(user?.isSupabase);
-  const cloudPlaylistsInitial = user?.cloudLibrary?.customPlaylists || null;
+  const cloudPlaylistsInitialRef = useRef(user?.cloudLibrary?.customPlaylists || null);
+  useEffect(() => {
+    cloudPlaylistsInitialRef.current = user?.cloudLibrary?.customPlaylists || null;
+  }, [user?.id, user?.cloudLibrary]);
 
   const getStorageKey = useCallback(
     () => (userId ? `octav_user_${userId}_custom_playlists` : STORAGE_KEY_PLAYLISTS),
@@ -19,6 +22,8 @@ export function usePlaylists(user = null) {
   );
 
   const isHydratedRef = useRef(false);
+  const skipNextCloudSyncRef = useRef(false);
+  const lastSyncedSigRef = useRef('');
 
   const [customPlaylists, setCustomPlaylists] = useState(() => {
     try {
@@ -72,7 +77,7 @@ export function usePlaylists(user = null) {
       }
 
       try {
-        let cloudPlaylists = cloudPlaylistsInitial;
+        let cloudPlaylists = cloudPlaylistsInitialRef.current;
         if (isSupabaseUser) {
           const cloudData = await fetchUserDataFromCloud();
           if (cloudData?.customPlaylists) {
@@ -100,6 +105,8 @@ export function usePlaylists(user = null) {
           });
 
           const merged = Array.from(playlistMap.values());
+          skipNextCloudSyncRef.current = true;
+          lastSyncedSigRef.current = merged.map((p) => `${p.id}:${p.tracks?.length || 0}`).join('|');
           setCustomPlaylists(merged);
           try {
             localStorage.setItem(key, JSON.stringify(merged));
@@ -119,7 +126,7 @@ export function usePlaylists(user = null) {
     return () => {
       isCancelled = true;
     };
-  }, [userId, isSupabaseUser, cloudPlaylistsInitial, getStorageKey, getLegacyStorageKey]);
+  }, [userId, isSupabaseUser, getStorageKey, getLegacyStorageKey]);
 
   // Sync to scoped localStorage and Supabase Cloud
   useEffect(() => {
@@ -127,9 +134,13 @@ export function usePlaylists(user = null) {
       const key = getStorageKey();
       localStorage.setItem(key, JSON.stringify(customPlaylists));
 
-      // Guard: Only sync to Cloud after initial hydration has finished
-      // This prevents a newly mounted empty state from overwriting cloud playlists
-      if (isHydratedRef.current && userId && isSupabaseUser) {
+      if (skipNextCloudSyncRef.current) {
+        skipNextCloudSyncRef.current = false;
+        return;
+      }
+      const sig = customPlaylists.map((p) => `${p.id}:${p.tracks?.length || 0}`).join('|');
+      if (isHydratedRef.current && userId && isSupabaseUser && sig !== lastSyncedSigRef.current) {
+        lastSyncedSigRef.current = sig;
         syncUserDataToCloud({ customPlaylists });
       }
     } catch (e) {

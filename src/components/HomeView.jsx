@@ -10,7 +10,7 @@ import {
   fetchNewReleases,
   fetchTopCharts,
   fetchCategoryFeed,
-  fetchSmartRadioRecommendations,
+  fetchHomeMoreLikeRecommendations,
   dedupeTracks,
   getTrackKey,
   getTrackDedupeKey,
@@ -176,20 +176,26 @@ export function HomeView({
     return items;
   }, [recentlyPlayed, likedTracks]);
 
-  // Shelf 2: "More Like [Track Name]" (Live vibe-matched radio excluding recent history & liked duplicates)
+  // Shelf 2: "More Like [Track Name]" (Stable per-seed+region cached radio recommendations)
   const recommendationBase = useMemo(() => {
     return recentlyPlayed.length > 0 ? recentlyPlayed[0] : null;
   }, [recentlyPlayed]);
+  const recommendationBaseKey = recommendationBase
+    ? `${recommendationBase.id || getTrackDedupeKey(recommendationBase)}__${region}`
+    : '';
 
   const [recommendedTracks, setRecommendedTracks] = useState([]);
+  const recommendationBaseRef = useRef(recommendationBase);
   const recentHistoryRef = useRef(recentlyPlayed);
   useEffect(() => {
+    recommendationBaseRef.current = recommendationBase;
     recentHistoryRef.current = recentlyPlayed;
-  }, [recentlyPlayed]);
+  }, [recommendationBase, recentlyPlayed]);
 
   useEffect(() => {
     let active = true;
-    if (!recommendationBase) {
+    const baseTrack = recommendationBaseRef.current;
+    if (!recommendationBaseKey || !baseTrack) {
       queueMicrotask(() => {
         if (active) setRecommendedTracks([]);
       });
@@ -205,7 +211,7 @@ export function HomeView({
           historyBlacklist.add(getTrackKey(t));
           historyBlacklist.add(getTrackDedupeKey(t));
         }
-        const recs = await fetchSmartRadioRecommendations(recommendationBase, historyBlacklist, region);
+        const recs = await fetchHomeMoreLikeRecommendations(baseTrack, historyBlacklist, region);
         if (active) {
           setRecommendedTracks(dedupeTracks(recs).slice(0, 8));
         }
@@ -217,7 +223,7 @@ export function HomeView({
     return () => {
       active = false;
     };
-  }, [recommendationBase, region]);
+  }, [recommendationBaseKey, region]);
 
   // Shelf 3: "New Releases"
   const [newReleases, setNewReleases] = useState([]);

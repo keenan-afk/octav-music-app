@@ -28,9 +28,12 @@ const {
   getStreamCacheKey,
   pickBestStreamCandidate,
   resolveAudioStream,
+  resolveFullAudioStream,
   dedupeTracks,
   getTrackDedupeKey,
   fetchSmartRadioRecommendations,
+  fetchHomeMoreLikeRecommendations,
+  fetchArtistDiscography,
 } = await import('../src/services/musicApi.js');
 
 const {
@@ -502,6 +505,157 @@ test('fetchSmartRadioRecommendations excludes blacklisted history and prevents c
         'Must not place same artist consecutively'
       );
     }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchHomeMoreLikeRecommendations stays stable for identical seed and region', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  globalThis.fetch = async (url) => {
+    fetchCount++;
+    const str = String(url);
+    const termMatch = str.match(/[?&]term=([^&]+)/);
+    const term = decodeURIComponent(termMatch ? termMatch[1] : '').replace(/\+/g, ' ');
+    return {
+      ok: true,
+      json: async () => ({
+        results: [
+          {
+            wrapperType: 'track',
+            kind: 'song',
+            trackId: `ml-${fetchCount}`,
+            trackName: `${term} Track`,
+            artistName: term || 'Peer Artist',
+            collectionName: 'Album',
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg',
+            trackTimeMillis: 220000,
+            primaryGenreName: 'Rock',
+            previewUrl: 'https://audio.example.com/a.m4a',
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const seed = { id: 'seed-gnr-stable', title: "Knockin' On Heaven's Door", artist: "Guns N' Roses", genre: 'Rock' };
+    const first = await fetchHomeMoreLikeRecommendations(seed, new Set(), 'ID');
+    const callsAfterFirst = fetchCount;
+    const second = await fetchHomeMoreLikeRecommendations(seed, new Set(), 'ID');
+    assert.ok(first.length > 0);
+    assert.deepEqual(second, first, 'Cached Home recommendations must not shuffle across re-renders');
+    assert.equal(fetchCount, callsAfterFirst, 'Second call for same seed + region must hit cache cleanly');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchArtistDiscography falls back cleanly to US/JioSaavn when regional iTunes returns empty', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const str = String(url);
+    if (str.includes('itunes.apple.com/search?country=ID')) {
+      return { ok: false, status: 403 };
+    }
+    if (str.includes('itunes.apple.com/search?country=US')) {
+      return {
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'track',
+              kind: 'song',
+              trackId: 1001,
+              artistId: 500,
+              trackName: 'November Rain',
+              artistName: "Guns N' Roses",
+              collectionName: 'Use Your Illusion I',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg',
+              trackTimeMillis: 533000,
+              primaryGenreName: 'Rock',
+              previewUrl: 'https://audio.example.com/nr.m4a',
+            },
+          ],
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({ results: [] }) };
+  };
+
+  try {
+    const res = await fetchArtistDiscography("Guns N' Roses", 'ID');
+    assert.equal(res.artist.name, "Guns N' Roses");
+    assert.ok(res.tracks.length > 0, 'Artist discography must fall back and return tracks instead of 0 top songs');
+    assert.equal(res.tracks[0].title, 'November Rain');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Apple RSS chart entries without im:duration resolve full streams instead of failing against fake 210s default', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const str = String(url);
+    if (str.includes('/us/rss/topsongs/')) {
+      return {
+        ok: true,
+        json: async () => ({
+          feed: {
+            entry: [
+              {
+                id: { attributes: { 'im:id': '88801' } },
+                'im:name': { label: 'Cinderella' },
+                'im:artist': { label: 'skyemane' },
+                'im:image': [{ label: '' }, { label: '' }, { label: 'https://is1-ssl.mzstatic.com/image/thumb/x/170x170bb.jpg' }],
+                category: { attributes: { label: 'Electronic' } },
+                link: [{}, { attributes: { href: 'https://audio-ssl.itunes.apple.com/preview30s.m4a' } }],
+              },
+            ],
+          },
+        }),
+      };
+    }
+    if (str.includes('jiosaavn-api')) {
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          data: {
+            results: [
+              {
+                name: 'Cinderella',
+                subtitle: 'skyemane',
+                primaryArtists: 'skyemane',
+                duration: 101,
+                downloadUrl: [
+                  {
+                    quality: '320kbps',
+                    link: 'https://aac.saavncdn.com/577/50357bdca24137c59fe4d4c247a33f0c_320.mp4',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      };
+    }
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ results: [] }) };
+  };
+
+  try {
+    const charts = await fetchTrendingTracks('US', 5);
+    assert.equal(charts.length, 1);
+    assert.equal(charts[0].hasKnownDuration, false);
+    assert.equal(charts[0].duration, 0);
+
+    const stream = await resolveFullAudioStream(charts[0]);
+    assert.equal(
+      stream,
+      'https://aac.saavncdn.com/577/50357bdca24137c59fe4d4c247a33f0c_320.mp4',
+      'Track without RSS duration must resolve 101s full stream instead of 30s preview fallback'
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

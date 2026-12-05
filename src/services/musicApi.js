@@ -712,7 +712,11 @@ export { streamCache };
 export async function resolveFullAudioStream(track, options = {}) {
   if (!track || options?.signal?.aborted) return '';
   const fallback = track.audioUrl || track.previewUrl || '';
-  return resolveAudioStream(track.title, track.artist, fallback, track.duration, options);
+  const trustedDuration =
+    track.hasKnownDuration === false || !Number.isFinite(Number(track.duration))
+      ? 0
+      : Number(track.duration);
+  return resolveAudioStream(track.title, track.artist, fallback, trustedDuration, options);
 }
 
 export function getTrackKey(track) {
@@ -1037,6 +1041,48 @@ export async function fetchSmartRadioRecommendations(seedTrack, sessionPlayedKey
   return distributed.slice(0, 10);
 }
 
+const _moreLikeCache = new Map();
+const MORE_LIKE_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * Stable session-cached recommendations for the Home "More like [Track]" shelf.
+ * Prevents list churn across re-renders/tab switches for the same seed track + region.
+ */
+export async function fetchHomeMoreLikeRecommendations(seedTrack, sessionPlayedKeys = new Set(), region = 'ID') {
+  if (!seedTrack) return [];
+  const seedKey = `${seedTrack.id || getTrackDedupeKey(seedTrack)}__${region === 'US' ? 'US' : 'ID'}`;
+
+  const memHit = _moreLikeCache.get(seedKey);
+  if (memHit && Date.now() < memHit.expiresAt) {
+    return memHit.tracks;
+  }
+
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(`octav_morelike_${seedKey}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.tracks) && parsed.tracks.length > 0 && Date.now() < parsed.expiresAt) {
+          _moreLikeCache.set(seedKey, parsed);
+          return parsed.tracks;
+        }
+      }
+    }
+  } catch { }
+
+  const fresh = await fetchSmartRadioRecommendations(seedTrack, sessionPlayedKeys, region);
+  if (Array.isArray(fresh) && fresh.length > 0) {
+    const entry = { tracks: fresh, expiresAt: Date.now() + MORE_LIKE_TTL_MS };
+    _moreLikeCache.set(seedKey, entry);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(`octav_morelike_${seedKey}`, JSON.stringify(entry));
+      }
+    } catch { }
+  }
+  return fresh;
+}
+
 /**
  * Canonical Search & Artist Discovery Engine (Apple Music / iTunes catalog)
  * Concurrent dual-entity search (songs + artists) with exact artist boost.
@@ -1230,10 +1276,9 @@ export async function searchMusic(rawQuery, region = 'ID', options = {}) {
   }
 
   const parsedTracks = deduplicatedSongs.map((item) => {
-    const durationSec = Math.round((item.trackTimeMillis || 210000) / 1000);
-    const cover = (item.artworkUrl100 || '')
-      .replace('100x100bb.jpg', '600x600bb.jpg')
-      .replace(/^http:\/\//i, 'https://');
+    const hasKnownDuration = Boolean(item.trackTimeMillis && item.trackTimeMillis > 0);
+    const durationSec = hasKnownDuration ? Math.round(item.trackTimeMillis / 1000) : 0;
+    const cover = sanitizeArtworkUrl(item.artworkUrl100 || '');
     const title = item.trackName || 'Untitled Track';
     const artist = item.artistName || 'Featured Artist';
 
@@ -1243,7 +1288,8 @@ export async function searchMusic(rawQuery, region = 'ID', options = {}) {
       artist,
       album: item.collectionName || title,
       duration: durationSec,
-      durationFormatted: formatDuration(durationSec),
+      durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
+      hasKnownDuration,
       cover: cover || '',
       audioUrl: item.previewUrl || '',
       palette: getPaletteForTrack(title, artist),
@@ -1318,13 +1364,17 @@ export async function searchMusic(rawQuery, region = 'ID', options = {}) {
   return returnArray;
 }
 
+const _artistDiscographyCache = new Map();
+const ARTIST_CACHE_TTL_MS = 20 * 60 * 1000;
+
 /**
  * Fetch Artist Discography (Top Songs & Albums)
  * Accepts either an artist object, an artist name string, or a numeric artistId.
- * Queries Apple Music / iTunes artist catalog.
+ * Queries regional Apple Music / iTunes catalog with automatic US storefront,
+ * general search, album-track, and JioSaavn fallbacks so popular artists never open empty.
  */
 export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
-  if (!artistIdentifier) return { artist: null, tracks: [] };
+  if (!artistIdentifier) return { artist: null, tracks: [], albums: [] };
   const countryCode = region === 'US' ? 'US' : 'ID';
 
   let artistName = '';
@@ -1345,14 +1395,22 @@ export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
     artistId = artistIdentifier;
   }
 
+  // Strip collaborator suffixes when primary lookup needs clean solo/band match fallback
+  const primaryArtistQuery = artistName.replace(/\s*(?:\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|&|with).*$/i, '').trim() || artistName;
+  const cacheKey = `${(primaryArtistQuery || artistId || '').toString().toLowerCase()}__${countryCode}`;
+  const cached = _artistDiscographyCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.data;
+  }
+
   // Construct search or lookup query URLs for songs AND albums concurrently
   let songsUrl = '';
   let albumsUrl = '';
-  if (artistName) {
-    songsUrl = `https://itunes.apple.com/search?country=${countryCode}&media=music&entity=song&attribute=artistTerm&limit=15&term=${encodeURIComponent(artistName)}`;
-    albumsUrl = `https://itunes.apple.com/search?country=${countryCode}&media=music&entity=album&attribute=artistTerm&limit=12&term=${encodeURIComponent(artistName)}`;
+  if (primaryArtistQuery) {
+    songsUrl = `https://itunes.apple.com/search?country=${countryCode}&media=music&entity=song&attribute=artistTerm&limit=20&term=${encodeURIComponent(primaryArtistQuery)}`;
+    albumsUrl = `https://itunes.apple.com/search?country=${countryCode}&media=music&entity=album&attribute=artistTerm&limit=12&term=${encodeURIComponent(primaryArtistQuery)}`;
   } else if (artistId) {
-    songsUrl = `https://itunes.apple.com/lookup?id=${artistId}&entity=song&country=${countryCode}&limit=15`;
+    songsUrl = `https://itunes.apple.com/lookup?id=${artistId}&entity=song&country=${countryCode}&limit=20`;
     albumsUrl = `https://itunes.apple.com/lookup?id=${artistId}&entity=album&country=${countryCode}&limit=12`;
   } else {
     return { artist: null, tracks: [], albums: [] };
@@ -1360,64 +1418,101 @@ export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
 
   try {
     const [songsRes, albumsRes] = await Promise.all([
-      fetch(songsUrl, { signal: safeTimeoutSignal(6000) }).then((r) => r.json()).catch(() => ({ results: [] })),
-      fetch(albumsUrl, { signal: safeTimeoutSignal(6000) }).then((r) => r.json()).catch(() => ({ results: [] })),
+      fetch(songsUrl, { signal: safeTimeoutSignal(6000) }).then((r) => (r.ok ? r.json() : { results: [] })).catch(() => ({ results: [] })),
+      fetch(albumsUrl, { signal: safeTimeoutSignal(6000) }).then((r) => (r.ok ? r.json() : { results: [] })).catch(() => ({ results: [] })),
     ]);
 
-    const results = songsRes.results || [];
-    const artistObj = results.find((r) => r.wrapperType === 'artist') || null;
-    const targetArtistName = artistObj?.artistName || artistName || '';
+    let results = Array.isArray(songsRes?.results) ? songsRes.results : [];
+    let rawAlbums = Array.isArray(albumsRes?.results) ? albumsRes.results : [];
+    const artistObj = results.find((r) => r.wrapperType === 'artist') || rawAlbums.find((r) => r.wrapperType === 'artist') || null;
+    const targetArtistName = artistObj?.artistName || primaryArtistQuery || artistName || '';
 
-    // Strictly filter songs: only include songs that actually match this target artist!
-    const rawSongs = results.filter((r) => {
-      const isSong = (r.wrapperType === 'track' && r.kind === 'song') || r.trackName;
-      if (!isSong) return false;
-      if (!targetArtistName) return true;
-      const tArtist = r.artistName || '';
-      return isArtistStrictMatch(tArtist, targetArtistName);
-    });
+    const filterMatchingSongs = (list) =>
+      list.filter((r) => {
+        const isSong = (r.wrapperType === 'track' && r.kind === 'song') || r.trackName;
+        if (!isSong) return false;
+        if (!targetArtistName) return true;
+        return isArtistStrictMatch(r.artistName || '', targetArtistName) || isArtistStrictMatch(r.artistName || '', artistName);
+      });
 
-    const tracks = rawSongs.slice(0, 10).map((item, index) => {
-      const durationSec = Math.round((item.trackTimeMillis || 210000) / 1000);
-      const cover = (item.artworkUrl100 || '')
-        .replace('100x100bb.jpg', '600x600bb.jpg')
-        .replace(/^http:\/\//i, 'https://');
-      const title = item.trackName || 'Untitled Track';
-      const resolvedArtist = item.artistName || targetArtistName || 'Artist';
+    let rawSongs = filterMatchingSongs(results);
 
-      return {
-        id: `artist-track-${item.trackId || index}`,
-        title,
-        artist: resolvedArtist,
-        album: item.collectionName || title,
-        duration: durationSec,
-        durationFormatted: formatDuration(durationSec),
-        cover: cover || '',
-        audioUrl: item.previewUrl || '',
-        palette: getPaletteForTrack(title, resolvedArtist),
-        releaseYear: item.releaseDate ? new Date(item.releaseDate).getFullYear() : 2024,
-        explicit: item.trackExplicitness === 'explicit',
-        artistId: item.artistId || artistId,
-        source: 'itunes',
-      };
-    });
+    // Fallback 1: Try US storefront / unattributed search when ID storefront or artistTerm returns empty/rate-limited
+    if (rawSongs.length === 0 && targetArtistName) {
+      const fallbackUrls = [
+        ...(countryCode !== 'US'
+          ? [`https://itunes.apple.com/search?country=US&media=music&entity=song&attribute=artistTerm&limit=20&term=${encodeURIComponent(targetArtistName)}`]
+          : []),
+        `https://itunes.apple.com/search?country=US&media=music&entity=song&limit=25&term=${encodeURIComponent(targetArtistName)}`,
+      ];
+      for (const fbUrl of fallbackUrls) {
+        try {
+          const fbJson = await fetch(fbUrl, { signal: safeTimeoutSignal(5000) })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
+          const fbMatches = filterMatchingSongs(fbJson?.results || []);
+          if (fbMatches.length > 0) {
+            rawSongs = fbMatches;
+            break;
+          }
+        } catch { }
+      }
+    }
 
-    const finalArtistName = targetArtistName || tracks[0]?.artist || 'Featured Artist';
+    if (rawAlbums.length === 0 && targetArtistName && countryCode !== 'US') {
+      try {
+        const fbAlbumsUrl = `https://itunes.apple.com/search?country=US&media=music&entity=album&attribute=artistTerm&limit=12&term=${encodeURIComponent(targetArtistName)}`;
+        const fbAlb = await fetch(fbAlbumsUrl, { signal: safeTimeoutSignal(5000) })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+        if (Array.isArray(fbAlb?.results) && fbAlb.results.length > 0) {
+          rawAlbums = fbAlb.results;
+        }
+      } catch { }
+    }
+
+    let tracks = dedupeTracks(
+      rawSongs.map((item, index) => {
+        const hasKnownDuration = Boolean(item.trackTimeMillis && item.trackTimeMillis > 0);
+        const durationSec = hasKnownDuration ? Math.round(item.trackTimeMillis / 1000) : 0;
+        const cover = sanitizeArtworkUrl(item.artworkUrl100 || '');
+        const title = item.trackName || 'Untitled Track';
+        const resolvedArtist = item.artistName || targetArtistName || 'Artist';
+
+        return {
+          id: `artist-track-${item.trackId || index}`,
+          title,
+          artist: resolvedArtist,
+          album: item.collectionName || title,
+          duration: durationSec,
+          durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
+          hasKnownDuration,
+          cover: cover || '',
+          audioUrl: item.previewUrl || '',
+          previewUrl: item.previewUrl || '',
+          palette: getPaletteForTrack(title, resolvedArtist),
+          genre: item.primaryGenreName || 'Music',
+          releaseYear: item.releaseDate ? new Date(item.releaseDate).getFullYear() : 2024,
+          explicit: item.trackExplicitness === 'explicit',
+          artistId: item.artistId || artistId,
+          source: 'itunes',
+        };
+      })
+    ).slice(0, 12);
+
+    const finalArtistName = targetArtistName || tracks[0]?.artist || artistName || 'Featured Artist';
 
     // Parse Albums & Singles strictly matching this artist
-    const rawAlbums = albumsRes.results || [];
+    const seenAlbumKeys = new Set();
     const albums = rawAlbums
       .filter((r) => {
         const isAlbum = (r.wrapperType === 'collection' || r.collectionType === 'Album' || r.collectionName) && r.wrapperType !== 'artist';
         if (!isAlbum) return false;
         if (!targetArtistName) return true;
-        const aArtist = r.artistName || '';
-        return isArtistStrictMatch(aArtist, targetArtistName);
+        return isArtistStrictMatch(r.artistName || '', targetArtistName) || isArtistStrictMatch(r.artistName || '', artistName);
       })
       .map((item, idx) => {
-        const cover = (item.artworkUrl100 || '')
-          .replace('100x100bb.jpg', '600x600bb.jpg')
-          .replace(/^http:\/\//i, 'https://');
+        const cover = sanitizeArtworkUrl(item.artworkUrl100 || '');
         const trackCount = item.trackCount || 1;
         const year = item.releaseDate ? new Date(item.releaseDate).getFullYear() : 2024;
         return {
@@ -1425,12 +1520,32 @@ export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
           collectionId: item.collectionId || '',
           title: item.collectionName || 'Album',
           artist: item.artistName || finalArtistName,
-          cover: cover || '', // NEVER borrow tracks[0]?.cover!
+          cover: cover || '',
           releaseYear: year,
           trackCount,
           type: trackCount <= 3 ? 'Single / EP' : 'Album',
         };
+      })
+      .filter((alb) => {
+        const k = (alb.title || '').toLowerCase().trim();
+        if (!k || seenAlbumKeys.has(k)) return false;
+        seenAlbumKeys.add(k);
+        return true;
       });
+
+    // Fallback 2: If Apple iTunes search was rate-limited (403) or empty, try album lookup or JioSaavn catalog!
+    if (tracks.length === 0 && albums[0]?.collectionId) {
+      const albTracks = await fetchAlbumTracks(albums[0].collectionId, countryCode);
+      if (albTracks.length > 0) {
+        tracks = dedupeTracks(albTracks).slice(0, 12);
+      }
+    }
+
+    if (tracks.length === 0 && finalArtistName) {
+      const jioTracks = await _searchJioSaavnCatalog(finalArtistName, 15);
+      const strictJio = jioTracks.filter((t) => isArtistStrictMatch(t.artist, finalArtistName));
+      tracks = dedupeTracks(strictJio.length > 0 ? strictJio : jioTracks).slice(0, 12);
+    }
 
     const genreLabel = artistObj?.primaryGenreName || rawSongs[0]?.primaryGenreName || 'Artist Catalog';
     const catalogSummary = albums.length > 0
@@ -1443,7 +1558,7 @@ export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
     const matchingTrack = tracks.find((t) => isArtistStrictMatch(t.artist, finalArtistName));
     const artistCover = verifiedPortrait || matchingAlbum?.cover || matchingTrack?.cover || initialCover || '';
 
-    return {
+    const payload = {
       artist: {
         id: artistId || tracks[0]?.artistId || finalArtistName,
         name: finalArtistName,
@@ -1455,6 +1570,11 @@ export async function fetchArtistDiscography(artistIdentifier, region = 'ID') {
       tracks,
       albums,
     };
+
+    if (tracks.length > 0 || albums.length > 0) {
+      _artistDiscographyCache.set(cacheKey, { data: payload, expiresAt: Date.now() + ARTIST_CACHE_TTL_MS });
+    }
+    return payload;
   } catch (err) {
     console.warn('Artist discography fetch fallback:', err);
     return {
@@ -1509,8 +1629,14 @@ export async function fetchTopCharts(region = 'ID', limit = 50) {
       const rawImg = e['im:image']?.[2]?.label || e['im:image']?.[1]?.label || '';
       const cover = sanitizeArtworkUrl(rawImg);
       const previewUrl = e.link?.[1]?.attributes?.href || '';
-      const rawDur = parseInt(e['im:duration']?.label || '210', 10);
-      const duration = rawDur > 1000 ? Math.round(rawDur / 1000) : rawDur;
+      const rawDurLabel = e['im:duration']?.label;
+      const parsedDur = rawDurLabel ? parseInt(rawDurLabel, 10) : 0;
+      const hasKnownDuration = Number.isFinite(parsedDur) && parsedDur > 0;
+      const duration = hasKnownDuration
+        ? parsedDur > 1000
+          ? Math.round(parsedDur / 1000)
+          : parsedDur
+        : 0;
       const genre = e.category?.attributes?.label || 'Pop';
       const rank = idx + 1;
       const trend = idx === 0 ? 'HOT' : idx < 3 ? '▲' : idx % 5 === 0 ? 'NEW' : idx % 2 === 0 ? '▲' : '▼';
@@ -1522,7 +1648,8 @@ export async function fetchTopCharts(region = 'ID', limit = 50) {
         album: e['im:collection']?.['im:name']?.label || title,
         cover,
         duration,
-        durationFormatted: formatDuration(duration),
+        durationFormatted: hasKnownDuration ? formatDuration(duration) : '',
+        hasKnownDuration,
         previewUrl,
         audioUrl: previewUrl,
         genre,
@@ -1589,7 +1716,8 @@ export async function fetchAlbumTracks(collectionId, region = 'ID') {
     const data = await res.json();
     const songs = (data.results || []).filter((r) => r.wrapperType === 'track' && r.trackName);
     const mapped = songs.map((item) => {
-      const durationSec = Math.round((item.trackTimeMillis || 210000) / 1000);
+      const hasKnownDuration = Boolean(item.trackTimeMillis && item.trackTimeMillis > 0);
+      const durationSec = hasKnownDuration ? Math.round(item.trackTimeMillis / 1000) : 0;
       const cover = sanitizeArtworkUrl(item.artworkUrl100 || '');
       const title = item.trackName || 'Untitled Track';
       const artist = item.artistName || 'Artist';
@@ -1599,7 +1727,8 @@ export async function fetchAlbumTracks(collectionId, region = 'ID') {
         artist,
         album: item.collectionName || title,
         duration: durationSec,
-        durationFormatted: formatDuration(durationSec),
+        durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
+        hasKnownDuration,
         cover: cover || '',
         audioUrl: item.previewUrl || '',
         previewUrl: item.previewUrl || '',
@@ -1746,12 +1875,11 @@ async function _searchJioSaavnCatalog(query, limit = 6, signal = null) {
 }
 
 function _mapItunesSongItem(item, fallbackArtist = '') {
-  const durationSec = Math.round((item.trackTimeMillis || 210000) / 1000);
+  const hasKnownDuration = Boolean(item.trackTimeMillis && item.trackTimeMillis > 0);
+  const durationSec = hasKnownDuration ? Math.round(item.trackTimeMillis / 1000) : 0;
   const title = item.trackName || 'Untitled';
   const artist = item.artistName || fallbackArtist || 'Unknown Artist';
-  const cover = item.artworkUrl100
-    ? item.artworkUrl100.replace('100x100bb.jpg', '600x600bb.jpg')
-    : '';
+  const cover = sanitizeArtworkUrl(item.artworkUrl100 || '');
   return {
     id: `itunes-${item.trackId}`,
     title,
@@ -1759,7 +1887,8 @@ function _mapItunesSongItem(item, fallbackArtist = '') {
     album: item.collectionName || 'Single',
     cover,
     duration: durationSec,
-    durationFormatted: formatDuration(durationSec),
+    durationFormatted: hasKnownDuration ? formatDuration(durationSec) : '',
+    hasKnownDuration,
     previewUrl: item.previewUrl || '',
     audioUrl: item.resolvedStreamUrl || item.previewUrl || '',
     resolvedStreamUrl: item.resolvedStreamUrl || '',
@@ -1843,18 +1972,24 @@ async function _fetchAppleRssGenre(region = 'ID', rssGenreId = 14) {
       const title = e['im:name']?.label || 'Untitled';
       const artist = e['im:artist']?.label || 'Unknown Artist';
       const rawImg = e['im:image']?.[2]?.label || e['im:image']?.[1]?.label || '';
-      const cover = rawImg ? rawImg.replace(/170x170/g, '400x400') : '';
       const previewUrl = e.link?.[1]?.attributes?.href || '';
-      const rawDur = parseInt(e['im:duration']?.label || '210', 10);
-      const duration = rawDur > 1000 ? Math.round(rawDur / 1000) : rawDur;
+      const rawDurLabel = e['im:duration']?.label;
+      const parsedDur = rawDurLabel ? parseInt(rawDurLabel, 10) : 0;
+      const hasKnownDuration = Number.isFinite(parsedDur) && parsedDur > 0;
+      const duration = hasKnownDuration
+        ? parsedDur > 1000
+          ? Math.round(parsedDur / 1000)
+          : parsedDur
+        : 0;
       return {
         id: `rss_${cc}_${rssGenreId}_${e.id?.attributes?.['im:id'] || idx}`,
         title,
         artist,
         album: e['im:collection']?.['im:name']?.label || title,
-        cover,
+        cover: sanitizeArtworkUrl(rawImg),
         duration,
-        durationFormatted: formatDuration(duration),
+        durationFormatted: hasKnownDuration ? formatDuration(duration) : '',
+        hasKnownDuration,
         previewUrl,
         audioUrl: previewUrl,
         genre: e.category?.attributes?.label || 'Music',

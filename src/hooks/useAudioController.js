@@ -28,8 +28,12 @@ const LEGACY_STORAGE_KEY_RECENT = 'spotify_liquid_recent_tracks';
 export function useAudioController(user = null, region = 'ID') {
   const userId = user?.id || null;
   const isSupabaseUser = Boolean(user?.isSupabase);
-  const cloudLikedInitial = user?.cloudLibrary?.likedTracks || null;
-  const cloudStatsInitial = user?.cloudLibrary?.listeningStats || null;
+  const cloudLikedInitialRef = useRef(user?.cloudLibrary?.likedTracks || null);
+  const cloudStatsInitialRef = useRef(user?.cloudLibrary?.listeningStats || null);
+  useEffect(() => {
+    cloudLikedInitialRef.current = user?.cloudLibrary?.likedTracks || null;
+    cloudStatsInitialRef.current = user?.cloudLibrary?.listeningStats || null;
+  }, [user?.id, user?.cloudLibrary]);
 
   const getLikedKey = useCallback(
     () => (userId ? `octav_user_${userId}_liked_tracks` : STORAGE_KEY_LIKED),
@@ -81,6 +85,8 @@ export function useAudioController(user = null, region = 'ID') {
   });
 
   const isLikedHydratedRef = useRef(false);
+  const skipNextLikedCloudSyncRef = useRef(false);
+  const lastSyncedLikedSigRef = useRef('');
 
   // Re-sync liked tracks and recently played when user changes (Login / Logout / Switch)
   useEffect(() => {
@@ -113,7 +119,13 @@ export function useAudioController(user = null, region = 'ID') {
         const parsed = JSON.parse(savedRecent);
         if (Array.isArray(parsed)) {
           queueMicrotask(() => {
-            if (!isCancelled) setRecentlyPlayed(parsed);
+            if (!isCancelled) {
+              setRecentlyPlayed((prev) => {
+                const prevSig = prev.map((t) => t?.id).join('|');
+                const nextSig = parsed.map((t) => t?.id).join('|');
+                return prevSig === nextSig ? prev : parsed;
+              });
+            }
           });
         }
       }
@@ -127,8 +139,8 @@ export function useAudioController(user = null, region = 'ID') {
       }
 
       try {
-        let cloudLiked = cloudLikedInitial;
-        let cloudStats = cloudStatsInitial;
+        let cloudLiked = cloudLikedInitialRef.current;
+        let cloudStats = cloudStatsInitialRef.current;
         if (isSupabaseUser) {
           const cloudData = await fetchUserDataFromCloud();
           if (cloudData?.likedTracks) {
@@ -151,6 +163,8 @@ export function useAudioController(user = null, region = 'ID') {
             if (!map.has(t.id)) map.set(t.id, t);
           });
           const merged = Array.from(map.values());
+          skipNextLikedCloudSyncRef.current = true;
+          lastSyncedLikedSigRef.current = merged.map((t) => t?.id).join('|');
           setLikedTracks(merged);
           try {
             localStorage.setItem(lKey, JSON.stringify(merged));
@@ -173,8 +187,6 @@ export function useAudioController(user = null, region = 'ID') {
   }, [
     userId,
     isSupabaseUser,
-    cloudLikedInitial,
-    cloudStatsInitial,
     getLikedKey,
     getLegacyLikedKey,
     getRecentKey,
@@ -253,7 +265,13 @@ export function useAudioController(user = null, region = 'ID') {
     try {
       const key = getLikedKey();
       localStorage.setItem(key, JSON.stringify(likedTracks));
-      if (isLikedHydratedRef.current && userId && isSupabaseUser) {
+      if (skipNextLikedCloudSyncRef.current) {
+        skipNextLikedCloudSyncRef.current = false;
+        return;
+      }
+      const sig = likedTracks.map((t) => t?.id).join('|');
+      if (isLikedHydratedRef.current && userId && isSupabaseUser && sig !== lastSyncedLikedSigRef.current) {
+        lastSyncedLikedSigRef.current = sig;
         syncUserDataToCloud({ likedTracks });
       }
     } catch (e) {
@@ -805,7 +823,7 @@ export function useAudioController(user = null, region = 'ID') {
       setIsPlaying(true);
       setIsLoading(true); // Buffering spinner indicator while stream resolves
       setCurrentTime(0);
-      setDuration(track.duration || 210);
+      setDuration(track.duration > 0 ? track.duration : 210);
 
       // Reset A-B looper on new track
       setLoopAState(null);
@@ -857,7 +875,7 @@ export function useAudioController(user = null, region = 'ID') {
       fetchSyncedLyrics(
         track.artist,
         track.title,
-        track.duration || 210,
+        track.duration > 0 ? track.duration : 0,
         signal
       )
         .then(({ syncedLyrics, plainLyrics }) => {
