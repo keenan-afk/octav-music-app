@@ -2395,7 +2395,7 @@ const CATEGORY_QUERIES = {
     'Hindia Evaluasi',
     'Noah Separuh Aku',
     'Raisa Kali Kedua',
-    'Sal Priadi Dari Planet Lain',
+    'Sal Priadi Lewat sudah pukul dua',
     'Bernadya Satu Bulan',
     'Juicy Luicy Lantas',
     'Lyodra Pesan Terakhir',
@@ -2457,7 +2457,7 @@ const CATEGORY_QUERIES = {
 const GENRE_QUERIES = {
   g1: ["Guns N' Roses Welcome to the Jungle", 'Metallica Enter Sandman', 'Linkin Park In The End', 'Avenged Sevenfold Nightmare', 'Queen We Will Rock You', 'Nirvana Come As You Are', 'Foo Fighters Everlong', 'Green Day Boulevard of Broken Dreams'],
   g2: {
-    ID: ['Tulus Monokrom', 'Mahalini Melawan Restu', 'Raisa Kali Kedua', 'Tiara Andini Usai', 'Lyodra Sang Dewi', 'Bernadya Untungnya Hidup Harus Tetap Berjalan', 'Sal Priadi Dari Planet Lain', 'Rizky Febian Hingga Tua Bersama'],
+    ID: ['Tulus Monokrom', 'Mahalini Melawan Restu', 'Raisa Kali Kedua', 'Tiara Andini Usai', 'Lyodra Sang Dewi', 'Bernadya Untungnya Hidup Harus Tetap Berjalan', 'Sal Priadi Lewat sudah pukul dua', 'Rizky Febian Hingga Tua Bersama'],
     US: ['Sabrina Carpenter Espresso', 'Billie Eilish Birds of a Feather', 'Taylor Swift Cruel Summer', 'Dua Lipa Levitating', 'The Weeknd Blinding Lights', 'Bruno Mars Die With A Smile', 'Olivia Rodrigo Vampire', 'Chappell Roan Good Luck Babe'],
   },
   g3: {
