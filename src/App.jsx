@@ -331,7 +331,6 @@ export function App() {
             onTogglePlayPause={audio.togglePlayPause}
             onToggleLike={audio.toggleLike}
             onExpandSheet={() => setIsExpanded(true)}
-            onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
             onOpenQueue={() => setIsQueueOpen(true)}
           />
         )}
@@ -372,8 +371,6 @@ export function App() {
             onPrevTrack={audio.prevTrack}
             onSeekTo={audio.seekTo}
             onToggleLike={audio.toggleLike}
-            onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
-            onOpenEQ={() => setIsAudioEQOpen(true)}
             onOpenStudio={() => setIsPracticeStudioOpen(true)}
             onOpenLyricsShare={() => setIsLyricsShareOpen(true)}
             onOpenArtist={handleOpenArtist}
@@ -473,6 +470,7 @@ export function App() {
           crossfadeDuration={audio.crossfadeDuration}
           onSetCrossfadeDuration={audio.setCrossfadeDuration}
           onOpenEQ={() => setIsAudioEQOpen(true)}
+          onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
           onOpenRecap={() => setIsRecapModalOpen(true)}
           onResetLibrary={() => {
             window.location.reload();
@@ -498,7 +496,6 @@ export function App() {
           isolatorMode={audio.isolatorMode}
           onSetIsolatorMode={audio.setIsolatorMode}
           formatTime={audio.formatTime}
-          onOpenEQ={() => setIsAudioEQOpen(true)}
         />
 
         {/* Equalizer Modal */}

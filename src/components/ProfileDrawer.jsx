@@ -42,6 +42,7 @@ export function ProfileDrawer({
   crossfadeDuration = 0,
   onSetCrossfadeDuration,
   onOpenEQ,
+  onOpenSpatialAudio,
   onOpenRecap,
 }) {
   const { user, isAuthenticated, signOut, openAuthModal, updateProfile, effectiveAvatar } = useAuth();
@@ -447,6 +448,28 @@ export function ProfileDrawer({
                     <span className="text-xs font-bold text-white block">Equalizer</span>
                     <span className="text-[11px] text-white/50 font-medium">
                       Sound presets & equalizer
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-white/40" />
+              </button>
+
+              {/* Spatial Audio & Acoustic Stage */}
+              <button
+                onClick={() => {
+                  onClose?.();
+                  onOpenSpatialAudio?.();
+                }}
+                className="w-full p-3 rounded-2xl hover:bg-white/[0.06] flex items-center justify-between transition-colors text-left cursor-pointer group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.08] flex items-center justify-center text-white/80 group-hover:text-[#1ed760] transition-colors">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold text-white block">Spatial Audio & Stage</span>
+                    <span className="text-[11px] text-white/50 font-medium">
+                      3D acoustic modes & spatial EQ
                     </span>
                   </div>
                 </div>

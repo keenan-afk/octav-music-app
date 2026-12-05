@@ -12,7 +12,6 @@ import {
   Repeat1,
   Share2,
   Sparkles,
-  Sliders,
   Zap,
   ListMusic,
   Volume2,
@@ -53,8 +52,6 @@ export function NowPlayingSheet({
   onPrevTrack,
   onSeekTo,
   onToggleLike,
-  onOpenSpatialAudio,
-  onOpenEQ,
   onOpenStudio,
   onOpenLyricsShare,
   onOpenArtist,
@@ -513,19 +510,9 @@ export function NowPlayingSheet({
               </LiquidGlassButton>
             </div>
 
-            {/* Secondary Bar: Equalizer, Jam Studio & Queue/Share */}
+            {/* Secondary Bar: Jam Studio & Queue/Share */}
             <div className="w-full max-w-[340px] flex items-center justify-between pb-6 text-white/60 border-b border-white/[0.06]">
               <div className="flex items-center gap-2">
-                <LiquidGlassButton
-                  variant="pill"
-                  onClick={onOpenEQ || onOpenSpatialAudio}
-                  className="text-xs font-bold px-3 py-1.5 rounded-full text-[#1ed760]"
-                  title="Equalizer"
-                >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>Equalizer</span>
-                </LiquidGlassButton>
-
                 <LiquidGlassButton
                   variant="pill"
                   onClick={onOpenStudio}

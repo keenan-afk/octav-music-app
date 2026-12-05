@@ -283,7 +283,6 @@ export function PracticeStudioModal({
   onToggleLooping,
   isolatorMode,
   onSetIsolatorMode,
-  onOpenEQ,
   formatTime = (s) =>
     s != null && !isNaN(s)
       ? `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, '0')}`
@@ -618,21 +617,6 @@ export function PracticeStudioModal({
               );
             })}
           </div>
-
-          {/* Quick shortcut to Equalizer */}
-          <button
-            onClick={() => {
-              onClose?.();
-              onOpenEQ?.();
-            }}
-            className="w-full mt-2 py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] active:scale-[0.98] border border-white/10 text-xs font-bold text-white flex items-center justify-between transition-all cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-[#1ed760]" />
-              <span>Open Equalizer</span>
-            </div>
-            <span className="text-[10px] text-[#1ed760] font-bold">Adjust dB →</span>
-          </button>
         </div>
 
         {/* SECTION 4: FREQUENCY ISOLATOR */}
@@ -667,21 +651,6 @@ export function PracticeStudioModal({
               );
             })}
           </div>
-
-          {/* Quick shortcut to Equalizer */}
-          <button
-            onClick={() => {
-              onClose?.();
-              onOpenEQ?.();
-            }}
-            className="w-full mt-2 py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] active:scale-[0.98] border border-white/10 text-xs font-bold text-white flex items-center justify-between transition-all cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-[#1ed760]" />
-              <span>Open Equalizer</span>
-            </div>
-            <span className="text-[10px] text-[#1ed760] font-bold">Adjust dB →</span>
-          </button>
         </div>
           </motion.div>
         </motion.div>

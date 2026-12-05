@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Play, Pause, Heart, Sliders, ListMusic } from 'lucide-react';
+import { Play, Pause, Heart, ListMusic } from 'lucide-react';
 import { LiquidGlassButton } from './LiquidGlassButton';
 import { SmartArtwork } from './SmartArtwork';
 import { DROPLET_SPRING } from '../utils/motionConfig';
@@ -20,7 +20,6 @@ export function MiniPlayerIsland({
   onTogglePlayPause,
   onToggleLike,
   onExpandSheet,
-  onOpenSpatialAudio,
   onOpenQueue,
 }) {
   const [heartBump, setHeartBump] = useState(0);
@@ -35,11 +34,6 @@ export function MiniPlayerIsland({
   const handlePlayClick = (e) => {
     e.stopPropagation();
     onTogglePlayPause();
-  };
-
-  const handleCastClick = (e) => {
-    e.stopPropagation();
-    if (onOpenSpatialAudio) onOpenSpatialAudio();
   };
 
   const handleQueueClick = (e) => {
@@ -170,17 +164,6 @@ export function MiniPlayerIsland({
             onClick={(e) => e.stopPropagation()}
             className="flex items-center gap-1.5 flex-shrink-0"
           >
-            <LiquidGlassButton
-              variant="glass"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={handleCastClick}
-              className="w-8 h-8 rounded-full text-white"
-              title="Spatial Audio & EQ"
-              ariaLabel="Spatial Audio and EQ"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-            </LiquidGlassButton>
-
             <LiquidGlassButton
               variant="glass"
               onPointerDown={(e) => e.stopPropagation()}
