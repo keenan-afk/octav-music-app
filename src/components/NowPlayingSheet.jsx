@@ -19,12 +19,12 @@ import {
   Volume1,
   VolumeX,
 } from 'lucide-react';
-import { motion, AnimatePresence, useDragControls } from 'motion/react';
+import { motion, useDragControls, useMotionValue, useMotionValueEvent } from 'motion/react';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { SmartArtwork } from './SmartArtwork';
 import { LiquidGlassSlider } from './LiquidGlassSlider';
 import { LiquidGlassButton } from './LiquidGlassButton';
-import { SHEET_SPRING, DROPLET_SPRING } from '../utils/motionConfig';
+import { SHEET_SPRING, DROPLET_SPRING, PLAYER_MORPH_SPRING } from '../utils/motionConfig';
 
 /**
  * Full-Screen "Now Playing" Sheet
@@ -72,14 +72,37 @@ export function NowPlayingSheet({
   activePlaylistTitle = 'Now Playing',
   isFollowingArtist,
   onToggleFollowArtist,
+  onDragProgress,
 }) {
   const dragControls = useDragControls();
+  const sheetDragY = useMotionValue(0);
+  const isDraggingRef = useRef(false);
+  const [isDesktopShell, setIsDesktopShell] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 640
+  );
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
   const lyricsScrollRef = useRef(null);
   const isFollowing = isFollowingArtist ? isFollowingArtist(currentTrack?.artist) : false;
 
   const activeOpen = Boolean(isOpen ?? isExpanded);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(min-width: 640px)');
+    const sync = () => setIsDesktopShell(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  useMotionValueEvent(sheetDragY, 'change', (latestY) => {
+    if (!onDragProgress) return;
+    if (isDraggingRef.current || latestY > 0) {
+      const nextProgress = Math.max(0, Math.min(1, 1 - latestY / 340));
+      onDragProgress(nextProgress);
+    }
+  });
 
   // Auto-scroll lyrics to active line
   useEffect(() => {
@@ -140,115 +163,156 @@ export function NowPlayingSheet({
     });
   }
 
+  if (!activeOpen || !currentTrack) return null;
+
   return (
-    <AnimatePresence>
-      {activeOpen && currentTrack && (
+    <motion.div
+      key="now-playing-sheet"
+      data-testid="full-screen-player"
+      drag="y"
+      dragListener={false}
+      dragControls={dragControls}
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0.05, bottom: 0.52 }}
+      dragSnapToOrigin
+      dragMomentum={false}
+      style={{ y: sheetDragY }}
+      transition={PLAYER_MORPH_SPRING}
+      onDragStart={() => {
+        isDraggingRef.current = true;
+      }}
+      onDragEnd={(_event, info) => {
+        isDraggingRef.current = false;
+        const shouldClose = info.offset.y > 100 || info.velocity.y > 450;
+        if (shouldClose) {
+          onDragProgress?.(0);
+          onClose?.();
+        } else {
+          onDragProgress?.(1);
+        }
+      }}
+      className="absolute inset-0 z-50 flex flex-col overflow-hidden select-none will-change-transform"
+    >
+      {/* Morphing Liquid Glass Sheet Backdrop (shared layoutId with Mini-Player pill) */}
+      <motion.div
+        layoutId="octav-player-surface"
+        transition={PLAYER_MORPH_SPRING}
+        style={{ borderRadius: isDesktopShell ? 36 : 0 }}
+        className="absolute inset-0 overflow-hidden bg-[#050507] border border-white/[0.1] shadow-[0_-12px_40px_rgba(0,0,0,0.75)] pointer-events-none z-0"
+      >
+        {/* Background Liquid Ambient Color Bleed */}
         <motion.div
-          key="now-playing-sheet"
-          initial={{ y: '100%' }}
-          animate={{ y: 0 }}
-          exit={{ y: '100%' }}
-          transition={SHEET_SPRING}
-          drag="y"
-          dragListener={false}
-          dragControls={dragControls}
-          dragConstraints={{ top: 0, bottom: 0 }}
-          dragElastic={{ top: 0.05, bottom: 0.45 }}
-          onDragEnd={(_event, info) => {
-            if (info.offset.y > 110 || info.velocity.y > 500) {
-              onClose?.();
-            }
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 0.65 }}
+          exit={{ opacity: 0, transition: { duration: 0.1 } }}
+          transition={{ duration: 0.25 }}
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background: `radial-gradient(circle at 50% 30%, ${
+              currentTrack?.palette?.primary || '#104e38'
+            } 0%, ${currentTrack?.palette?.secondary || '#07241a'} 60%, #050507 100%)`,
+            filter: 'blur(60px)',
           }}
-          className="absolute inset-0 z-50 flex flex-col overflow-hidden select-none bg-[#050507]"
+        />
+      </motion.div>
+
+      {/* Grab handle & Top Header Bar (Drag Zone for Swipe-to-Dismiss) */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, transition: { duration: 0.08 } }}
+        transition={{ ...PLAYER_MORPH_SPRING, delay: 0.04 }}
+        onPointerDown={(e) => dragControls.start(e)}
+        className="relative z-10 w-full touch-none cursor-grab active:cursor-grabbing"
+      >
+        <div
+          onClick={onClose}
+          className="w-full flex justify-center pt-2.5 pb-1 cursor-pointer active:opacity-60 transition-opacity"
+          title="Swipe or tap down to close"
         >
-          {/* Background Liquid Ambient Color Bleed */}
-          <div
-            className="absolute inset-0 pointer-events-none opacity-65 z-0"
-            style={{
-              background: `radial-gradient(circle at 50% 30%, ${
-                currentTrack?.palette?.primary || '#104e38'
-              } 0%, ${currentTrack?.palette?.secondary || '#07241a'} 60%, #050507 100%)`,
-              filter: 'blur(60px)',
-            }}
-          />
+          <div className="w-10 h-1 bg-white/30 rounded-full hover:bg-white/50 transition-colors" />
+        </div>
 
-          {/* Grab handle & Top Header Bar (Drag Zone for Swipe-to-Dismiss) */}
-          <div
-            onPointerDown={(e) => dragControls.start(e)}
-            className="relative z-10 w-full touch-none cursor-grab active:cursor-grabbing"
+        <div className="pt-1 pb-2 px-5 flex items-center justify-between">
+          <LiquidGlassButton
+            variant="glass"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onClose}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-white/90"
+            title="Minimize"
+            ariaLabel="Minimize player"
           >
-            <div
-              onClick={onClose}
-              className="w-full flex justify-center pt-2.5 pb-1 cursor-pointer active:opacity-60 transition-opacity"
-              title="Swipe or tap down to close"
-            >
-              <div className="w-10 h-1 bg-white/30 rounded-full hover:bg-white/50 transition-colors" />
-            </div>
+            <ChevronDown className="w-5 h-5" />
+          </LiquidGlassButton>
 
-            <div className="pt-1 pb-2 px-5 flex items-center justify-between">
-              <LiquidGlassButton
-                variant="glass"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={onClose}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-white/90"
-                title="Minimize"
-                ariaLabel="Minimize player"
-              >
-                <ChevronDown className="w-5 h-5" />
-              </LiquidGlassButton>
-
-              <div className="flex flex-col items-center text-center pointer-events-none">
-                <span className="text-[10px] uppercase font-bold tracking-widest text-white/50">
-                  Playing from playlist
-                </span>
-                <span className="text-xs font-bold text-white tracking-tight line-clamp-1 max-w-[220px]">
-                  {activePlaylistTitle}
-                </span>
-              </div>
-
-              <LiquidGlassButton
-                variant="glass"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => onOpenActionSheet?.(currentTrack)}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-white/90"
-                title="More options"
-                ariaLabel="Track options"
-              >
-                <MoreVertical className="w-4 h-4" />
-              </LiquidGlassButton>
-            </div>
+          <div className="flex flex-col items-center text-center pointer-events-none">
+            <span className="text-[10px] uppercase font-bold tracking-widest text-white/50">
+              Playing from playlist
+            </span>
+            <span className="text-xs font-bold text-white tracking-tight line-clamp-1 max-w-[220px]">
+              {activePlaylistTitle}
+            </span>
           </div>
 
-          {/* Main Scrollable Sheet Content */}
-          <div className="relative z-10 flex-1 overflow-y-auto scrollbar-none px-6 pt-2 pb-16 flex flex-col items-center">
-            {/* Cover Art Stage */}
-            <div className="w-full max-w-[340px] aspect-square my-4 flex items-center justify-center">
-              <motion.div
-                animate={{ scale: isPlaying ? 1 : 0.9 }}
-                transition={SHEET_SPRING}
-                className="relative w-full h-full rounded-2xl overflow-hidden border border-white/[0.14]"
+          <LiquidGlassButton
+            variant="glass"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onOpenActionSheet?.(currentTrack)}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-white/90"
+            title="More options"
+            ariaLabel="Track options"
+          >
+            <MoreVertical className="w-4 h-4" />
+          </LiquidGlassButton>
+        </div>
+      </motion.div>
+
+      {/* Main Scrollable Sheet Content */}
+      <div className="relative z-10 flex-1 overflow-y-auto scrollbar-none px-6 pt-2 pb-16 flex flex-col items-center">
+        {/* Cover Art Hero Stage (shared layoutId with Mini-Player thumbnail) */}
+        <div className="w-full max-w-[340px] aspect-square my-4 flex items-center justify-center">
+          <motion.div
+            layoutId="octav-active-artwork"
+            transition={PLAYER_MORPH_SPRING}
+            style={{ borderRadius: 16 }}
+            className="relative w-full h-full overflow-hidden border border-white/[0.14]"
+          >
+            <motion.div
+              animate={{ scale: isPlaying ? 1 : 0.9 }}
+              transition={SHEET_SPRING}
+              className="relative w-full h-full"
+              style={{
+                boxShadow: isPlaying
+                  ? 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.42), 0 28px 56px rgba(0, 0, 0, 0.88)'
+                  : 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.28), 0 18px 36px rgba(0, 0, 0, 0.78)',
+              }}
+            >
+              <SmartArtwork
+                src={currentTrack?.cover}
+                title={currentTrack?.title}
+                artist={currentTrack?.artist}
+                className="w-full h-full object-cover"
+                alt={currentTrack?.title}
+              />
+              <div
+                className="absolute inset-0 pointer-events-none"
                 style={{
-                  boxShadow: isPlaying
-                    ? 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.42), 0 28px 56px rgba(0, 0, 0, 0.88)'
-                    : 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.28), 0 18px 36px rgba(0, 0, 0, 0.78)',
+                  background:
+                    'linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, transparent 60%)',
                 }}
-              >
-                <SmartArtwork
-                  src={currentTrack?.cover}
-                  title={currentTrack?.title}
-                  artist={currentTrack?.artist}
-                  className="w-full h-full object-cover"
-                  alt={currentTrack?.title}
-                />
-                <div
-                  className="absolute inset-0 pointer-events-none"
-                  style={{
-                    background:
-                      'linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, transparent 60%)',
-                  }}
-                />
-              </motion.div>
-            </div>
+              />
+            </motion.div>
+          </motion.div>
+        </div>
+
+        {/* Staggered Fade/Slide Wrapper for Metadata, Seekbar & Controls (prevents text squish) */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8, transition: { duration: 0.09 } }}
+          transition={{ ...PLAYER_MORPH_SPRING, delay: 0.08 }}
+          className="w-full flex flex-col items-center"
+        >
 
             {/* Track Title, Artist & Like Button */}
             <div className="w-full max-w-[340px] flex items-center justify-between mb-4 mt-1">
@@ -603,10 +667,9 @@ export function NowPlayingSheet({
             Octav Music • Designed & Engineered by Keenan
           </p>
         </div>
-      </div>
         </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </motion.div>
   );
 }
 

@@ -19,7 +19,7 @@ const DRAG_THRESHOLD_PX = 5;
  * - Hold or scrub horizontally to slide the clear refractive lens left/right across tabs,
  *   morphing cleanly with clear glass specular highlights (DROPLET_SPRING).
  */
-export function FloatingTabDock({ activeTab, onSelectTab }) {
+export function FloatingTabDock({ activeTab, onSelectTab, dockStyle = undefined, interactive = true }) {
   const trackRef = useRef(null);
   const holdTimerRef = useRef(null);
   const pointerStateRef = useRef({
@@ -208,9 +208,14 @@ export function FloatingTabDock({ activeTab, onSelectTab }) {
   const focusedIndex = isScrubbing && hoverIndex !== null ? hoverIndex : activeIndex;
 
   return (
-    <div
-      className="absolute inset-x-3 z-40 select-none pointer-events-auto"
-      style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+    <motion.div
+      className={`absolute inset-x-3 z-40 select-none will-change-transform ${
+        interactive ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
+      style={{
+        bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        ...dockStyle,
+      }}
     >
       <nav
         aria-label="Primary Navigation"
@@ -299,7 +304,7 @@ export function FloatingTabDock({ activeTab, onSelectTab }) {
           })}
         </div>
       </nav>
-    </div>
+    </motion.div>
   );
 }
 

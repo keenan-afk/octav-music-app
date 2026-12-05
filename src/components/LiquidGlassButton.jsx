@@ -13,6 +13,7 @@ export function LiquidGlassButton({
   style = {},
   disabled = false,
   onClick,
+  onPointerDown: userOnPointerDown,
   type = 'button',
   title,
   ariaLabel,
@@ -31,6 +32,7 @@ export function LiquidGlassButton({
   };
 
   const handlePointerDown = (e) => {
+    userOnPointerDown?.(e);
     if (disabled) return;
     const { x, y } = updatePointerCoords(e);
     setFlash({ active: true, x, y });
@@ -53,6 +55,7 @@ export function LiquidGlassButton({
 
   return (
     <motion.button
+      {...props}
       ref={btnRef}
       type={type}
       disabled={disabled}
@@ -68,7 +71,6 @@ export function LiquidGlassButton({
       transition={DROPLET_SPRING}
       className={`relative flex-shrink-0 inline-flex items-center justify-center overflow-hidden cursor-pointer select-none disabled:opacity-45 disabled:pointer-events-none ${variantClasses} ${className}`}
       style={style}
-      {...props}
     >
       {/* Internal pointer specular flash on press */}
       <motion.span

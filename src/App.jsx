@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
+import { LayoutGroup, AnimatePresence, motion, useMotionValue, useTransform, animate } from 'motion/react';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { AmbientCanvas } from './components/AmbientCanvas';
 import { MiniPlayerIsland } from './components/MiniPlayerIsland';
+import { NowPlayingSheet } from './components/NowPlayingSheet';
 import { FloatingTabDock } from './components/FloatingTabDock';
 import { HomeView } from './components/HomeView';
 import { Toast } from './components/Toast';
+import { PLAYER_MORPH_SPRING } from './utils/motionConfig';
 import { useAuth } from './context/useAuth';
 import { useAudioController } from './hooks/useAudioController';
 import { usePlaylists } from './hooks/usePlaylists';
@@ -15,7 +18,6 @@ const PlaylistDetailView = lazy(() => import('./components/PlaylistDetailView'))
 const SearchView = lazy(() => import('./components/SearchView'));
 const LibraryView = lazy(() => import('./components/LibraryView'));
 const TopChartsView = lazy(() => import('./components/TopChartsView'));
-const NowPlayingSheet = lazy(() => import('./components/NowPlayingSheet'));
 const SpatialAudioModal = lazy(() => import('./components/SpatialAudioModal'));
 const ActionSheet = lazy(() => import('./components/ActionSheet'));
 const CreatePlaylistModal = lazy(() => import('./components/CreatePlaylistModal'));
@@ -50,6 +52,26 @@ export function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [selectedPlaylist, setSelectedPlaylist] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
+
+  // Continuous finger-tracking + spring depth progress for iOS background scale/dim
+  const playerDepthProgress = useMotionValue(0);
+  const bgScale = useTransform(playerDepthProgress, [0, 1], [1, 0.94]);
+  const bgOpacity = useTransform(playerDepthProgress, [0, 1], [1, 0.55]);
+  const bgRadius = useTransform(playerDepthProgress, [0, 1], [0, 24]);
+  const dockY = useTransform(playerDepthProgress, [0, 1], [0, 32]);
+  const dockOpacity = useTransform(playerDepthProgress, [0, 1], [1, 0]);
+
+  useEffect(() => {
+    const controls = animate(playerDepthProgress, isExpanded ? 1 : 0, PLAYER_MORPH_SPRING);
+    return () => controls.stop();
+  }, [isExpanded, playerDepthProgress]);
+
+  const handlePlayerDragProgress = useCallback(
+    (ratio) => {
+      playerDepthProgress.set(Math.min(1, Math.max(0, ratio)));
+    },
+    [playerDepthProgress]
+  );
   const [isSpatialModalOpen, setIsSpatialModalOpen] = useState(false);
 
   // Artist Discography Sheet
@@ -210,122 +232,182 @@ export function App() {
 
       {/* Mobile Shell: Full viewport on mobile, locked max-w-[430px] with Sleek Device Frame on desktop */}
       <div className="relative w-full max-w-full sm:max-w-[430px] h-[100dvh] sm:h-[94dvh] max-h-none sm:max-h-[920px] bg-[#050507] sm:rounded-[52px] sm:border-[10px] sm:border-[#16161c] sm:ring-1 sm:ring-white/10 sm:shadow-[0_30px_90px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col z-10">
-        {/* Dynamic Ambient Color Bleed Canvas behind UI (z-0) */}
-        <AmbientCanvas currentTrack={audio.currentTrack} />
+        {/* Background iOS Sheet Depth Layer (scales to 0.94 & dims to 0.55 when player expands) */}
+        <motion.div
+          style={{ scale: bgScale, opacity: bgOpacity, borderRadius: bgRadius }}
+          className="relative flex-1 flex flex-col overflow-hidden origin-center will-change-transform bg-[#050507]"
+        >
+          {/* Dynamic Ambient Color Bleed Canvas behind UI (z-0) */}
+          <AmbientCanvas currentTrack={audio.currentTrack} />
 
-        {/* Main Content Area */}
-        <div className="relative z-10 flex-1 overflow-hidden flex flex-col">
-          <Suspense fallback={null}>
-            {currentActivePlaylist ? (
-              /* Playlist Detail View */
-              <PlaylistDetailView
-                playlist={currentActivePlaylist}
-                region={region}
-                onBack={handleBackFromPlaylist}
-                currentTrack={audio.currentTrack}
-                isPlaying={audio.isPlaying}
-                onSelectTrack={audio.playTrack}
-                onTogglePlayPause={audio.togglePlayPause}
-                likedTrackIds={audio.likedTrackIds}
-                onToggleLike={audio.toggleLike}
-                tracks={currentActivePlaylist.tracks || []}
-                onOpenActionSheet={openActionSheet}
-                onDeletePlaylist={playlistsManager.deletePlaylist}
-                onRemoveTrackFromPlaylist={playlistsManager.removeTrackFromPlaylist}
-                onShowToast={showToast}
-                onOpenArtist={handleOpenArtist}
-                isShuffle={audio.isShuffle}
-                onToggleShuffle={() => audio.setIsShuffle((p) => !p)}
-                onUpdatePlaylistCover={playlistsManager.updatePlaylistCover}
-              />
-            ) : activeTab === 'charts' ? (
-              /* Top Charts View */
-              <TopChartsView
-                region={region}
-                currentTrack={audio.currentTrack}
-                isPlaying={audio.isPlaying}
-                likedTrackIds={audio.likedTrackIds}
-                onSelectTrack={audio.playTrack}
-                onTogglePlayPause={audio.togglePlayPause}
-                onToggleLike={audio.toggleLike}
-                onOpenActionSheet={openActionSheet}
-                onOpenArtist={handleOpenArtist}
-              />
-            ) : activeTab === 'search' ? (
-              /* Search View */
-              <SearchView
-                region={region}
-                onToggleRegion={handleToggleRegion}
-                currentTrack={audio.currentTrack}
-                isPlaying={audio.isPlaying}
-                likedTrackIds={audio.likedTrackIds}
-                onSelectTrack={audio.playTrack}
-                onTogglePlayPause={audio.togglePlayPause}
-                onToggleLike={audio.toggleLike}
-                onOpenPlaylist={handleOpenPlaylist}
-                onOpenActionSheet={openActionSheet}
-                onOpenArtist={handleOpenArtist}
-              />
-            ) : activeTab === 'library' ? (
-              /* Your Library View */
-              <LibraryView
-                playlists={[]}
-                customPlaylists={playlistsManager.customPlaylists}
-                likedTracks={audio.likedTracks}
-                recentlyPlayed={audio.recentlyPlayed}
-                followedArtists={followedManager.followedArtists}
-                currentTrack={audio.currentTrack}
-                isPlaying={audio.isPlaying}
-                onOpenPlaylist={handleOpenPlaylist}
-                onOpenArtist={handleOpenArtist}
-                onSelectTrack={audio.playTrack}
-                onOpenCreatePlaylist={() => setIsCreatePlaylistOpen(true)}
-                onProfileClick={() => setIsProfileDrawerOpen(true)}
-              />
-            ) : (
-              /* Dynamic Personalized Home View */
-              <HomeView
-                region={region}
-                onToggleRegion={handleToggleRegion}
-                currentTrack={audio.currentTrack}
-                isPlaying={audio.isPlaying}
-                likedTracks={audio.likedTracks}
-                recentlyPlayed={audio.recentlyPlayed}
-                onSelectTrack={audio.playTrack}
-                onTogglePlayPause={audio.togglePlayPause}
-                onOpenPlaylist={handleOpenPlaylist}
-                onProfileClick={() => setIsProfileDrawerOpen(true)}
-                onOpenArtist={handleOpenArtist}
-                onOpenRecap={() => setIsRecapModalOpen(true)}
-              />
-            )}
-          </Suspense>
-        </div>
+          {/* Main Content Area */}
+          <div className="relative z-10 flex-1 overflow-hidden flex flex-col">
+            <Suspense fallback={null}>
+              {currentActivePlaylist ? (
+                /* Playlist Detail View */
+                <PlaylistDetailView
+                  playlist={currentActivePlaylist}
+                  region={region}
+                  onBack={handleBackFromPlaylist}
+                  currentTrack={audio.currentTrack}
+                  isPlaying={audio.isPlaying}
+                  onSelectTrack={audio.playTrack}
+                  onTogglePlayPause={audio.togglePlayPause}
+                  likedTrackIds={audio.likedTrackIds}
+                  onToggleLike={audio.toggleLike}
+                  tracks={currentActivePlaylist.tracks || []}
+                  onOpenActionSheet={openActionSheet}
+                  onDeletePlaylist={playlistsManager.deletePlaylist}
+                  onRemoveTrackFromPlaylist={playlistsManager.removeTrackFromPlaylist}
+                  onShowToast={showToast}
+                  onOpenArtist={handleOpenArtist}
+                  isShuffle={audio.isShuffle}
+                  onToggleShuffle={() => audio.setIsShuffle((p) => !p)}
+                  onUpdatePlaylistCover={playlistsManager.updatePlaylistCover}
+                />
+              ) : activeTab === 'charts' ? (
+                /* Top Charts View */
+                <TopChartsView
+                  region={region}
+                  currentTrack={audio.currentTrack}
+                  isPlaying={audio.isPlaying}
+                  likedTrackIds={audio.likedTrackIds}
+                  onSelectTrack={audio.playTrack}
+                  onTogglePlayPause={audio.togglePlayPause}
+                  onToggleLike={audio.toggleLike}
+                  onOpenActionSheet={openActionSheet}
+                  onOpenArtist={handleOpenArtist}
+                />
+              ) : activeTab === 'search' ? (
+                /* Search View */
+                <SearchView
+                  region={region}
+                  onToggleRegion={handleToggleRegion}
+                  currentTrack={audio.currentTrack}
+                  isPlaying={audio.isPlaying}
+                  likedTrackIds={audio.likedTrackIds}
+                  onSelectTrack={audio.playTrack}
+                  onTogglePlayPause={audio.togglePlayPause}
+                  onToggleLike={audio.toggleLike}
+                  onOpenPlaylist={handleOpenPlaylist}
+                  onOpenActionSheet={openActionSheet}
+                  onOpenArtist={handleOpenArtist}
+                />
+              ) : activeTab === 'library' ? (
+                /* Your Library View */
+                <LibraryView
+                  playlists={[]}
+                  customPlaylists={playlistsManager.customPlaylists}
+                  likedTracks={audio.likedTracks}
+                  recentlyPlayed={audio.recentlyPlayed}
+                  followedArtists={followedManager.followedArtists}
+                  currentTrack={audio.currentTrack}
+                  isPlaying={audio.isPlaying}
+                  onOpenPlaylist={handleOpenPlaylist}
+                  onOpenArtist={handleOpenArtist}
+                  onSelectTrack={audio.playTrack}
+                  onOpenCreatePlaylist={() => setIsCreatePlaylistOpen(true)}
+                  onProfileClick={() => setIsProfileDrawerOpen(true)}
+                />
+              ) : (
+                /* Dynamic Personalized Home View */
+                <HomeView
+                  region={region}
+                  onToggleRegion={handleToggleRegion}
+                  currentTrack={audio.currentTrack}
+                  isPlaying={audio.isPlaying}
+                  likedTracks={audio.likedTracks}
+                  recentlyPlayed={audio.recentlyPlayed}
+                  onSelectTrack={audio.playTrack}
+                  onTogglePlayPause={audio.togglePlayPause}
+                  onOpenPlaylist={handleOpenPlaylist}
+                  onProfileClick={() => setIsProfileDrawerOpen(true)}
+                  onOpenArtist={handleOpenArtist}
+                  onOpenRecap={() => setIsRecapModalOpen(true)}
+                />
+              )}
+            </Suspense>
+          </div>
 
-        {/* Separation Layer: Fixed Bottom Ambient Vignette behind floating bars */}
-        <div className="pointer-events-none absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-[#050507] via-[#050507]/85 to-transparent z-30" />
+          {/* Separation Layer: Fixed Bottom Ambient Vignette behind floating bars */}
+          <div className="pointer-events-none absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-[#050507] via-[#050507]/85 to-transparent z-30" />
+        </motion.div>
 
-        {/* Floating Liquid Mini-Player Island (Above Tab Dock) */}
-        <MiniPlayerIsland
-          currentTrack={audio.currentTrack}
-          isPlaying={audio.isPlaying}
-          progress={audio.progress}
-          isLiked={audio.isLiked}
-          onTogglePlayPause={audio.togglePlayPause}
-          onToggleLike={audio.toggleLike}
-          onExpandSheet={() => setIsExpanded(true)}
-          onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
-          onOpenQueue={() => setIsQueueOpen(true)}
-        />
-
-        {/* Bottom Floating Liquid Tab Dock */}
+        {/* Bottom Floating Liquid Tab Dock (slides smoothly down out of sight as Full Player expands) */}
         <FloatingTabDock
           activeTab={activeTab}
+          dockStyle={{ y: dockY, opacity: dockOpacity }}
+          interactive={!isExpanded}
           onSelectTab={(tab) => {
             setSelectedPlaylist(null);
             setActiveTab(tab);
           }}
         />
+
+        {/* Shared-Element Morphing Transition between Mini-Player Island & Full-Screen Player */}
+        <LayoutGroup id="octav-player-morph">
+          <AnimatePresence initial={false}>
+            {audio.currentTrack && !isExpanded && (
+              <MiniPlayerIsland
+                key="mini-player"
+                currentTrack={audio.currentTrack}
+                isPlaying={audio.isPlaying}
+                progress={audio.progress}
+                isLiked={audio.isLiked}
+                onTogglePlayPause={audio.togglePlayPause}
+                onToggleLike={audio.toggleLike}
+                onExpandSheet={() => setIsExpanded(true)}
+                onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
+                onOpenQueue={() => setIsQueueOpen(true)}
+                onDragProgress={handlePlayerDragProgress}
+              />
+            )}
+
+            {audio.currentTrack && isExpanded && (
+              <NowPlayingSheet
+                key="full-player"
+                isOpen={isExpanded}
+                isExpanded={isExpanded}
+                onClose={() => setIsExpanded(false)}
+                currentTrack={audio.currentTrack}
+                isPlaying={audio.isPlaying}
+                currentTime={audio.currentTime}
+                duration={audio.duration}
+                progress={audio.progress}
+                isLiked={audio.isLiked}
+                isShuffle={audio.isShuffle}
+                setIsShuffle={audio.setIsShuffle}
+                repeatMode={audio.repeatMode}
+                setRepeatMode={audio.setRepeatMode}
+                onTogglePlayPause={audio.togglePlayPause}
+                onNextTrack={audio.nextTrack}
+                onPrevTrack={audio.prevTrack}
+                onSeekTo={audio.seekTo}
+                onToggleLike={audio.toggleLike}
+                onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
+                onOpenEQ={() => setIsAudioEQOpen(true)}
+                onOpenStudio={() => setIsPracticeStudioOpen(true)}
+                onOpenLyricsShare={() => setIsLyricsShareOpen(true)}
+                onOpenArtist={handleOpenArtist}
+                onOpenQueue={() => setIsQueueOpen(true)}
+                loopA={audio.loopA}
+                loopB={audio.loopB}
+                onOpenActionSheet={openActionSheet}
+                onShowToast={showToast}
+                formatTime={audio.formatTime}
+                formatRemainingTime={audio.formatRemainingTime}
+                volume={audio.volume}
+                isMuted={audio.isMuted}
+                onChangeVolume={audio.setVolume}
+                onToggleMute={audio.toggleMute}
+                activePlaylistTitle={currentActivePlaylist?.title || "Now Playing"}
+                isFollowingArtist={followedManager.isFollowingArtist}
+                onToggleFollowArtist={followedManager.toggleFollowArtist}
+                onDragProgress={handlePlayerDragProgress}
+              />
+            )}
+          </AnimatePresence>
+        </LayoutGroup>
 
         {/* iOS Home Indicator Bar (desktop device bezel preview only) */}
         <div className="hidden sm:flex relative z-40 pb-2 items-center justify-center pointer-events-none">
@@ -334,48 +416,6 @@ export function App() {
 
         {/* Lazy-loaded Modals & Sheets for optimal mobile startup */}
         <Suspense fallback={null}>
-          {/* Full-Screen "Now Playing" Sheet */}
-          {audio.currentTrack && (
-            <NowPlayingSheet
-              isOpen={isExpanded}
-              isExpanded={isExpanded}
-              onClose={() => setIsExpanded(false)}
-              currentTrack={audio.currentTrack}
-              isPlaying={audio.isPlaying}
-              currentTime={audio.currentTime}
-              duration={audio.duration}
-              progress={audio.progress}
-              isLiked={audio.isLiked}
-              isShuffle={audio.isShuffle}
-              setIsShuffle={audio.setIsShuffle}
-              repeatMode={audio.repeatMode}
-              setRepeatMode={audio.setRepeatMode}
-              onTogglePlayPause={audio.togglePlayPause}
-              onNextTrack={audio.nextTrack}
-              onPrevTrack={audio.prevTrack}
-              onSeekTo={audio.seekTo}
-              onToggleLike={audio.toggleLike}
-              onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
-              onOpenEQ={() => setIsAudioEQOpen(true)}
-              onOpenStudio={() => setIsPracticeStudioOpen(true)}
-              onOpenLyricsShare={() => setIsLyricsShareOpen(true)}
-              onOpenArtist={handleOpenArtist}
-              onOpenQueue={() => setIsQueueOpen(true)}
-              loopA={audio.loopA}
-              loopB={audio.loopB}
-              onOpenActionSheet={openActionSheet}
-              onShowToast={showToast}
-              formatTime={audio.formatTime}
-              formatRemainingTime={audio.formatRemainingTime}
-              volume={audio.volume}
-              isMuted={audio.isMuted}
-              onChangeVolume={audio.setVolume}
-              onToggleMute={audio.toggleMute}
-              activePlaylistTitle={currentActivePlaylist?.title || "Now Playing"}
-              isFollowingArtist={followedManager.isFollowingArtist}
-              onToggleFollowArtist={followedManager.toggleFollowArtist}
-            />
-          )}
 
           {/* Artist Profile & Discography Sheet */}
           <ArtistProfileSheet

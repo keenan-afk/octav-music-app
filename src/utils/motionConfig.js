@@ -18,3 +18,10 @@ export const SHEET_SPRING = {
   damping: 36,
   mass: 0.9,
 };
+
+export const PLAYER_MORPH_SPRING = {
+  type: 'spring',
+  stiffness: 360,
+  damping: 34,
+  mass: 0.85,
+};
