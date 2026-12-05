@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fetchDeezerRelatedArtists } from './api/related.js'
+import { resolveYtMusicSong } from './api/ytmusic-resolve.js'
 
 function localRelatedArtistsMiddleware() {
   return {
@@ -21,6 +22,26 @@ function localRelatedArtistsMiddleware() {
           const relatedArtists = await fetchDeezerRelatedArtists(artist, limit);
           res.statusCode = 200;
           res.end(JSON.stringify({ success: relatedArtists.length > 0, artist, relatedArtists }));
+        } catch {
+          next();
+        }
+      });
+      server.middlewares.use('/api/ytmusic-resolve', async (req, res, next) => {
+        try {
+          const parsed = new URL(req.url || '/', 'http://localhost');
+          const title = String(parsed.searchParams.get('title') || '').trim();
+          const artist = String(parsed.searchParams.get('artist') || '').trim();
+          const duration = Number(parsed.searchParams.get('duration') || 0);
+          const region = String(parsed.searchParams.get('region') || 'ID').toUpperCase();
+          res.setHeader('Content-Type', 'application/json');
+          if (!title) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ success: false }));
+            return;
+          }
+          const resolved = await resolveYtMusicSong({ title, artist, duration, region });
+          res.statusCode = 200;
+          res.end(JSON.stringify(resolved ? { success: true, ...resolved } : { success: false }));
         } catch {
           next();
         }

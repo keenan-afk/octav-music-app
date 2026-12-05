@@ -321,6 +321,15 @@ export async function fetchArtistPortrait(artistName, region = 'ID') {
   return '';
 }
 
+export function isYouTubeStreamRef(url = '') {
+  return /^yt:\/\/[a-zA-Z0-9_-]{11}$/.test(String(url || '').trim());
+}
+
+export function extractYouTubeVideoId(url = '') {
+  const m = String(url || '').trim().match(/^yt:\/\/([a-zA-Z0-9_-]{11})$/);
+  return m ? m[1] : '';
+}
+
 export function isPreviewAudioUrl(url = '') {
   const u = String(url || '').toLowerCase();
   if (!u) return false;
@@ -744,6 +753,23 @@ export async function resolveAudioStream(title, artist, fallbackUrl = '', target
         if (pickedFallback) return pickedFallback;
       }
     }
+
+    // Tier-2 Fallback: Official YouTube Music Song Resolver for viral / regional tracks missing on JioSaavn
+    if (!signal?.aborted && typeof window !== 'undefined' && typeof fetch === 'function') {
+      try {
+        const ytUrl = `/api/ytmusic-resolve?title=${encodeURIComponent(title || '')}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(targetDuration || 0)}`;
+        const ytRes = await fetch(ytUrl, { signal: safeTimeoutSignal(7000, signal) });
+        const ct = ytRes.headers?.get?.('content-type') || '';
+        if (ytRes.ok && ct.includes('application/json')) {
+          const ytJson = await ytRes.json();
+          if (ytJson?.success && isYouTubeStreamRef(ytJson.streamRef)) {
+            streamCache.set(cacheKey, ytJson.streamRef);
+            streamCache.set(rawKey, ytJson.streamRef);
+            return ytJson.streamRef;
+          }
+        }
+      } catch { }
+    }
   } catch (e) {
     if (!signal?.aborted) {
       console.warn('Concurrent stream resolution exception:', e);
@@ -753,7 +779,11 @@ export async function resolveAudioStream(title, artist, fallbackUrl = '', target
   if (signal?.aborted) return '';
 
   // STRICT ZERO-PREVIEW RULE: Never fall back to 30-second Apple / Spotify preview URLs.
-  if (fallbackUrl && !isPreviewAudioUrl(fallbackUrl) && isValidDecryptedStreamUrl(fallbackUrl)) {
+  if (
+    fallbackUrl &&
+    !isPreviewAudioUrl(fallbackUrl) &&
+    (isValidDecryptedStreamUrl(fallbackUrl) || isYouTubeStreamRef(fallbackUrl))
+  ) {
     return fallbackUrl;
   }
 
@@ -775,7 +805,7 @@ export async function preResolveTrackStream(track) {
   }
   try {
     const full = await resolveFullAudioStream(track);
-    if (full && !full.includes('itunes.apple.com') && !full.includes('AudioPreview')) {
+    if (full && !isPreviewAudioUrl(full)) {
       streamCache.set(key, full);
       track.resolvedStreamUrl = full;
       track.audioUrl = full;
@@ -2388,14 +2418,14 @@ async function _collectUniqueTracks(queries = [], region = 'ID', maxPerQuery = 1
 const CATEGORY_QUERIES = {
   'Indo Hits': [
     'Tulus Hati Hati di Jalan',
-    'Mahalini Melawan Restu',
+    'Mahalini Sial',
     'Nadin Amizah Bertaut',
     'Dewa 19 Kangen',
     'Sheila On 7 Dan',
     'Hindia Evaluasi',
     'Noah Separuh Aku',
     'Raisa Kali Kedua',
-    'Sal Priadi Lewat sudah pukul dua',
+    'Sal Priadi Gala Bunga Matahari',
     'Bernadya Satu Bulan',
     'Juicy Luicy Lantas',
     'Lyodra Pesan Terakhir',
@@ -2457,7 +2487,7 @@ const CATEGORY_QUERIES = {
 const GENRE_QUERIES = {
   g1: ["Guns N' Roses Welcome to the Jungle", 'Metallica Enter Sandman', 'Linkin Park In The End', 'Avenged Sevenfold Nightmare', 'Queen We Will Rock You', 'Nirvana Come As You Are', 'Foo Fighters Everlong', 'Green Day Boulevard of Broken Dreams'],
   g2: {
-    ID: ['Tulus Monokrom', 'Mahalini Melawan Restu', 'Raisa Kali Kedua', 'Tiara Andini Usai', 'Lyodra Sang Dewi', 'Bernadya Untungnya Hidup Harus Tetap Berjalan', 'Sal Priadi Lewat sudah pukul dua', 'Rizky Febian Hingga Tua Bersama'],
+    ID: ['Tulus Monokrom', 'Mahalini Melawan Restu', 'Raisa Kali Kedua', 'Tiara Andini Usai', 'Lyodra Sang Dewi', 'Bernadya Untungnya Hidup Harus Tetap Berjalan', 'Sal Priadi Gala Bunga Matahari', 'Rizky Febian Hingga Tua Bersama'],
     US: ['Sabrina Carpenter Espresso', 'Billie Eilish Birds of a Feather', 'Taylor Swift Cruel Summer', 'Dua Lipa Levitating', 'The Weeknd Blinding Lights', 'Bruno Mars Die With A Smile', 'Olivia Rodrigo Vampire', 'Chappell Roan Good Luck Babe'],
   },
   g3: {
@@ -2475,7 +2505,7 @@ const GENRE_QUERIES = {
   },
   g7: ["Queen Don't Stop Me Now", 'Coldplay Viva La Vida', 'Imagine Dragons Believer', 'Bon Jovi Livin On A Prayer', 'U2 With Or Without You', 'The Killers Mr Brightside', 'Queen We Are The Champions', 'Coldplay Fix You'],
   g8: {
-    ID: ['Adele Someone Like You', 'Glenn Fredly Januari', 'Chrisye Seperti Yang Kau Minta', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Mahalini Melawan Restu', 'Judika Aku Yang Tersakiti', 'Bruno Mars When I Was Your Man'],
+    ID: ['Adele Someone Like You', 'Glenn Fredly Januari', 'Chrisye Seperti Yang Kau Minta', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Mahalini Sial', 'Judika Aku Yang Tersakiti', 'Bruno Mars When I Was Your Man'],
     US: ['Adele Someone Like You', 'Sam Smith Stay With Me', 'Lewis Capaldi Someone You Loved', 'Bruno Mars When I Was Your Man', 'Billie Eilish What Was I Made For', 'Olivia Rodrigo Drivers License', 'Ed Sheeran All of the Stars', 'Coldplay The Scientist'],
   },
 };

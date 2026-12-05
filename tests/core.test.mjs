@@ -18,10 +18,12 @@ const {
 
 const {
   cleanSearchQuery,
+  extractYouTubeVideoId,
   isArtistStrictMatch,
   isCompilationOrKaraoke,
   isPreviewAudioUrl,
   isValidDecryptedStreamUrl,
+  isYouTubeStreamRef,
   streamCache,
   fetchCategoryFeed,
   fetchGenrePlaylistTracks,
@@ -43,6 +45,7 @@ const {
 } = await import('../src/services/authService.js');
 
 const { decryptDesEcb } = await import('../api/_des.js');
+const { resolveYtMusicSong } = await import('../api/ytmusic-resolve.js');
 
 test('statsService returns zero-state even when recentlyPlayed exists', () => {
   localStorage.clear();
@@ -854,6 +857,62 @@ test('resolveAudioStream NEVER returns 30s Apple/Spotify preview URLs and pickBe
       210
     );
     assert.equal(url, '', 'Must return empty string rather than falling back to 30s Apple preview');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('api/ytmusic-resolve picks verified official full-length songs, rejects Funkot/remix junk, and identifies yt:// refs safely', async () => {
+  assert.equal(isYouTubeStreamRef('yt://2MyjWg7P00A'), true);
+  assert.equal(extractYouTubeVideoId('yt://2MyjWg7P00A'), '2MyjWg7P00A');
+  assert.equal(isPreviewAudioUrl('yt://2MyjWg7P00A'), false);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const str = String(url);
+    if (str.includes('music.youtube.com/youtubei/v1/search')) {
+      return {
+        ok: true,
+        json: async () => ({
+          contents: {
+            list: [
+              // DJ Funkot remix -> must be rejected
+              {
+                musicResponsiveListItemRenderer: {
+                  playlistItemData: { videoId: 'c3ag-z6D78I' },
+                  flexColumns: [
+                    { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Sial' }] } } },
+                    { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'DJ FUNKOT ID • Sial • 6:24' }] } } },
+                  ],
+                },
+              },
+              // Genuine official full studio track -> must be selected
+              {
+                musicResponsiveListItemRenderer: {
+                  playlistItemData: { videoId: '2MyjWg7P00A' },
+                  flexColumns: [
+                    { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Sial' }] } } },
+                    { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Mahalini • fábula • 4:04' }] } } },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+      };
+    }
+    if (str.includes('youtube.com/oembed')) {
+      return { ok: true, json: async () => ({ title: 'Sial' }) };
+    }
+    return { ok: false, status: 404 };
+  };
+
+  try {
+    const resolved = await resolveYtMusicSong({ title: 'Sial', artist: 'Mahalini', duration: 243, region: 'ID' });
+    assert.ok(resolved, 'Should resolve Mahalini - Sial via Official YouTube Music Song');
+    assert.equal(resolved.videoId, '2MyjWg7P00A');
+    assert.equal(resolved.streamRef, 'yt://2MyjWg7P00A');
+    assert.equal(resolved.durationSeconds, 244);
   } finally {
     globalThis.fetch = originalFetch;
   }
