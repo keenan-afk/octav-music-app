@@ -18,6 +18,11 @@ import {
 } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
 import {
+  LiquidTrackSurface,
+  ActiveEqualizerOverlay,
+  ActiveLiveDot,
+} from './LiquidActiveTrack';
+import {
   downloadPlaylistOffline,
   removePlaylistOffline,
   isPlaylistDownloaded,
@@ -471,8 +476,10 @@ export function PlaylistDetailView({
               const isLiked = likedTrackIds.has(track.id);
 
               return (
-                <div
+                <LiquidTrackSurface
                   key={`${track.id}-${idx}`}
+                  isActive={isThisTrackSelected}
+                  cover={track.cover}
                   onClick={() => {
                     if (isThisTrackSelected) {
                       onTogglePlayPause();
@@ -480,54 +487,36 @@ export function PlaylistDetailView({
                       onSelectTrack(track, filteredTracks);
                     }
                   }}
-                  className={`group relative flex items-center justify-between py-2 px-2.5 rounded-xl cursor-pointer transition-all duration-150 active:scale-[0.99] ${
-                    isThisTrackSelected
-                      ? 'bg-white/[0.08] border border-white/[0.06]'
-                      : 'hover:bg-white/[0.04]'
-                  }`}
+                  inactiveClassName="hover:bg-white/[0.04]"
+                  className="group flex items-center justify-between py-2 px-2.5 rounded-xl transition-colors"
                 >
                   {/* Left: Artwork + Title + Artist */}
-                  <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
+                  <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1 pr-2">
                     {/* 44x44 Smart Artwork */}
-                    <div className="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-900 border border-white/[0.06]">
+                    <div className="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-900 border border-white/[0.1]">
                       <SmartArtwork
                         src={track.cover}
                         title={track.title}
                         artist={track.artist}
                         className="w-full h-full object-cover"
                       />
-                      {isThisTrackSelected && (
-                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                          <div className="flex items-end gap-[2px] h-3.5">
-                            <span
-                              className={`w-[2px] bg-[#1ed760] rounded-full ${
-                                isPlaying ? 'animate-[bounce_0.6s_ease-in-out_infinite]' : 'h-1.5'
-                              }`}
-                            />
-                            <span
-                              className={`w-[2px] bg-[#1ed760] rounded-full ${
-                                isPlaying ? 'animate-[bounce_0.8s_ease-in-out_infinite]' : 'h-3'
-                              }`}
-                            />
-                            <span
-                              className={`w-[2px] bg-[#1ed760] rounded-full ${
-                                isPlaying ? 'animate-[bounce_0.5s_ease-in-out_infinite]' : 'h-2'
-                              }`}
-                            />
-                          </div>
-                        </div>
-                      )}
+                      {isThisTrackSelected && <ActiveEqualizerOverlay isPlaying={isPlaying} compact />}
                     </div>
 
                     {/* Title & Artist */}
                     <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-bold truncate leading-tight ${
-                          isThisTrackSelected ? 'text-[#1ed760]' : 'text-white'
-                        }`}
-                      >
-                        {track.title}
-                      </p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {isThisTrackSelected && <ActiveLiveDot isPlaying={isPlaying} />}
+                        <p
+                          className={`text-sm font-bold truncate leading-tight ${
+                            isThisTrackSelected
+                              ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                              : 'text-white/95'
+                          }`}
+                        >
+                          {track.title}
+                        </p>
+                      </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         {track.explicit && (
                           <span className="text-[9px] font-bold px-1 rounded bg-white/20 text-white/90">
@@ -541,7 +530,9 @@ export function PlaylistDetailView({
                               onOpenArtist(track.artist);
                             }
                           }}
-                          className="text-xs text-white/50 hover:text-white hover:underline truncate font-medium cursor-pointer transition-colors"
+                          className={`text-xs hover:text-white hover:underline truncate font-medium cursor-pointer transition-colors ${
+                            isThisTrackSelected ? 'text-white/80' : 'text-white/50'
+                          }`}
                           title={`View ${track.artist} profile`}
                         >
                           {track.artist}
@@ -551,7 +542,7 @@ export function PlaylistDetailView({
                   </div>
 
                   {/* Right: Like Heart & Three-Dots Menu */}
-                  <div className="flex items-center gap-2 flex-shrink-0">
+                  <div className="relative z-10 flex items-center gap-2 flex-shrink-0">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -578,7 +569,7 @@ export function PlaylistDetailView({
                       <MoreVertical className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
+                </LiquidTrackSurface>
               );
             })}
           </div>

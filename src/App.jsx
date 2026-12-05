@@ -306,6 +306,7 @@ export function App() {
                   onOpenPlaylist={handleOpenPlaylist}
                   onOpenArtist={handleOpenArtist}
                   onSelectTrack={audio.playTrack}
+                  onTogglePlayPause={audio.togglePlayPause}
                   onOpenCreatePlaylist={() => setIsCreatePlaylistOpen(true)}
                   onProfileClick={() => setIsProfileDrawerOpen(true)}
                 />

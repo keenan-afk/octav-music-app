@@ -14,6 +14,11 @@ import {
 import { MOCK_GENRES } from '../data/mockTracks';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { SmartArtwork } from './SmartArtwork';
+import {
+  LiquidTrackSurface,
+  ActiveEqualizerOverlay,
+  ActiveLiveDot,
+} from './LiquidActiveTrack';
 import { searchMusic, fetchTrendingTracks, dedupeTracks } from '../services/musicApi';
 
 /**
@@ -295,8 +300,10 @@ export function SearchView({
                 const isLiked = likedTrackIds?.has(track.id);
 
                 return (
-                  <div
+                  <LiquidTrackSurface
                     key={track.id}
+                    isActive={isThisSelected}
+                    cover={track.cover}
                     onClick={() => {
                       if (isThisSelected) {
                         onTogglePlayPause?.();
@@ -304,15 +311,12 @@ export function SearchView({
                         onSelectTrack(track, null, false, { resetQueue: true });
                       }
                     }}
-                    className={`group relative flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all duration-150 active:scale-[0.99] border ${
-                      isThisSelected
-                        ? 'bg-white/[0.08] border-white/[0.08]'
-                        : 'bg-white/[0.02] hover:bg-white/[0.06] border-white/[0.03]'
-                    }`}
+                    inactiveClassName="bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.04]"
+                    className="group flex items-center justify-between p-2 rounded-xl transition-colors"
                   >
                     {/* Left: Artwork + Info */}
-                    <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
-                      <div className="relative w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-900 border border-white/[0.08] shadow-md">
+                    <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1 pr-2">
+                      <div className="relative w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-900 border border-white/[0.1] shadow-md">
                         <SmartArtwork
                           src={track.cover}
                           title={track.title}
@@ -321,42 +325,23 @@ export function SearchView({
                           alt={track.title}
                         />
                         {isThisSelected && (
-                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                            <div className="flex items-end gap-[2px] h-3.5">
-                              <span
-                                className={`w-[2.5px] bg-[#1ed760] rounded-full ${
-                                  isPlaying
-                                    ? 'animate-[bounce_0.6s_ease-in-out_infinite]'
-                                    : 'h-1.5'
-                                }`}
-                              />
-                              <span
-                                className={`w-[2.5px] bg-[#1ed760] rounded-full ${
-                                  isPlaying
-                                    ? 'animate-[bounce_0.8s_ease-in-out_infinite]'
-                                    : 'h-3'
-                                }`}
-                              />
-                              <span
-                                className={`w-[2.5px] bg-[#1ed760] rounded-full ${
-                                  isPlaying
-                                    ? 'animate-[bounce_0.5s_ease-in-out_infinite]'
-                                    : 'h-2'
-                                }`}
-                              />
-                            </div>
-                          </div>
+                          <ActiveEqualizerOverlay isPlaying={isPlaying} />
                         )}
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm font-bold truncate leading-tight ${
-                            isThisSelected ? 'text-[#1ed760]' : 'text-white'
-                          }`}
-                        >
-                          {track.title}
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {isThisSelected && <ActiveLiveDot isPlaying={isPlaying} />}
+                          <p
+                            className={`text-sm font-bold truncate leading-tight ${
+                              isThisSelected
+                                ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                                : 'text-white/95'
+                            }`}
+                          >
+                            {track.title}
+                          </p>
+                        </div>
                         <div className="flex items-center gap-1.5 mt-0.5">
                           {track.explicit && (
                             <span className="text-[9px] font-bold px-1 rounded bg-white/20 text-white/90">
@@ -370,7 +355,9 @@ export function SearchView({
                                 onOpenArtist(track.artist);
                               }
                             }}
-                            className="text-xs text-white/50 hover:text-white hover:underline truncate font-medium cursor-pointer transition-colors"
+                            className={`text-xs hover:text-white hover:underline truncate font-medium cursor-pointer transition-colors ${
+                              isThisSelected ? 'text-white/80' : 'text-white/50'
+                            }`}
                             title={`View ${track.artist} profile`}
                           >
                             {track.artist}
@@ -380,7 +367,7 @@ export function SearchView({
                     </div>
 
                     {/* Right: Duration, Like Heart & More Options */}
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="relative z-10 flex items-center gap-2 flex-shrink-0">
                       <span className="text-xs font-semibold text-white/40 hidden sm:inline">
                         {track.durationFormatted}
                       </span>
@@ -413,7 +400,7 @@ export function SearchView({
                         <MoreVertical className="w-4 h-4" />
                       </button>
                     </div>
-                  </div>
+                  </LiquidTrackSurface>
                 );
               })}
             </div>
@@ -441,34 +428,55 @@ export function SearchView({
                   const isLiked = likedTrackIds?.has(track.id);
 
                   return (
-                    <div
+                    <LiquidTrackSurface
                       key={track.id}
-                      onClick={() => onSelectTrack(track, trendingTracks)}
-                      className="group flex items-center justify-between p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.04] cursor-pointer active:scale-[0.99] transition-all"
+                      isActive={isThisSelected}
+                      cover={track.cover}
+                      onClick={() => {
+                        if (isThisSelected) {
+                          onTogglePlayPause?.();
+                        } else {
+                          onSelectTrack(track, trendingTracks);
+                        }
+                      }}
+                      inactiveClassName="bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.04]"
+                      className="group flex items-center justify-between p-2 rounded-xl transition-colors"
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
-                        <SmartArtwork
-                          src={track.cover}
-                          title={track.title}
-                          artist={track.artist}
-                          className="w-12 h-12 rounded-lg object-cover flex-shrink-0 border border-white/[0.08]"
-                          alt={track.title}
-                        />
+                      <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1 pr-2">
+                        <div className="relative w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 border border-white/[0.1] bg-neutral-900">
+                          <SmartArtwork
+                            src={track.cover}
+                            title={track.title}
+                            artist={track.artist}
+                            className="w-full h-full object-cover"
+                            alt={track.title}
+                          />
+                          {isThisSelected && <ActiveEqualizerOverlay isPlaying={isPlaying} compact />}
+                        </div>
                         <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {isThisSelected && <ActiveLiveDot isPlaying={isPlaying} />}
+                            <p
+                              className={`text-sm font-bold truncate leading-tight ${
+                                isThisSelected
+                                  ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                                  : 'text-white/95'
+                              }`}
+                            >
+                              {track.title}
+                            </p>
+                          </div>
                           <p
-                            className={`text-sm font-bold truncate leading-tight ${
-                              isThisSelected ? 'text-[#1ed760]' : 'text-white'
+                            className={`text-xs truncate font-medium mt-0.5 ${
+                              isThisSelected ? 'text-white/80' : 'text-white/50'
                             }`}
                           >
-                            {track.title}
-                          </p>
-                          <p className="text-xs text-white/50 truncate font-medium mt-0.5">
                             {track.artist}
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <div className="relative z-10 flex items-center gap-1.5 flex-shrink-0">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -497,7 +505,7 @@ export function SearchView({
                           <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                         </div>
                       </div>
-                    </div>
+                    </LiquidTrackSurface>
                   );
                 })}
               </div>

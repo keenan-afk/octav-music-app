@@ -3,7 +3,13 @@ import { motion } from 'motion/react';
 import { Play, Pause, MoreVertical, Flame, TrendingUp, Heart } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
 import { LiquidGlassButton } from './LiquidGlassButton';
-import { LIQUID_SPRING } from '../utils/motionConfig';
+import {
+  LiquidAmbientBacklight,
+  LiquidTrackSurface,
+  ActiveEqualizerOverlay,
+  ActiveLiveDot,
+} from './LiquidActiveTrack';
+import { LIQUID_SPRING, ACTIVE_CARD_SPRING } from '../utils/motionConfig';
 import { fetchTopCharts, dedupeTracks } from '../services/musicApi';
 
 /**
@@ -134,34 +140,36 @@ export function TopChartsView({
           {/* #1 Spotlight Hero Card */}
           {topTrack && (
             <div className="px-4 pt-4 pb-2">
-              <div
-                onClick={() => onSelectTrack(topTrack, tracks)}
-                className="relative w-full rounded-3xl p-5 overflow-hidden border border-white/20 shadow-2xl cursor-pointer group active:scale-[0.99] transition-transform"
-                style={{
-                  background:
-                    'linear-gradient(150deg, rgba(28,28,36,0.92) 0%, rgba(10,10,14,0.96) 100%)',
+              <motion.div
+                onClick={() => {
+                  if (currentTrack?.id === topTrack.id) {
+                    onTogglePlayPause?.();
+                  } else {
+                    onSelectTrack(topTrack, tracks);
+                  }
                 }}
+                whileTap={{ scale: 0.98 }}
+                transition={ACTIVE_CARD_SPRING}
+                className="liquid-glass-hero-card relative w-full rounded-3xl p-5 cursor-pointer group"
               >
-                {/* Ambient Blurred Artwork Glow */}
-                <div
-                  className="absolute inset-0 pointer-events-none opacity-40 blur-2xl scale-125"
-                  style={{
-                    backgroundImage: `url(${topTrack.cover})`,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                  }}
-                />
+                {/* Full-Bleed Blurred Album Cover Backlight */}
+                <LiquidAmbientBacklight cover={topTrack.cover} variant="hero" />
 
                 <div className="relative z-10 flex items-center gap-4">
-                  {/* #1 Badge + Artwork */}
+                  {/* #1 Badge + Elevated Artwork */}
                   <div className="relative flex-shrink-0">
-                    <SmartArtwork
-                      src={topTrack.cover}
-                      title={topTrack.title}
-                      artist={topTrack.artist}
-                      className="w-20 h-20 rounded-2xl object-cover border border-white/20 shadow-lg"
-                    />
-                    <div className="absolute -top-2 -left-2 w-7 h-7 rounded-full bg-[#1ed760] text-black font-black text-xs flex items-center justify-center shadow-lg border-2 border-[#050507]">
+                    <div className="relative w-20 h-20 rounded-2xl overflow-hidden border border-white/25 shadow-[0_14px_28px_rgba(0,0,0,0.72)]">
+                      <SmartArtwork
+                        src={topTrack.cover}
+                        title={topTrack.title}
+                        artist={topTrack.artist}
+                        className="w-full h-full object-cover"
+                      />
+                      {currentTrack?.id === topTrack.id && (
+                        <ActiveEqualizerOverlay isPlaying={isPlaying} />
+                      )}
+                    </div>
+                    <div className="absolute -top-2 -left-2 z-20 w-7 h-7 rounded-full bg-[#1ed760] text-black font-black text-xs flex items-center justify-center shadow-[0_6px_14px_rgba(0,0,0,0.55)] border border-white/60">
                       #1
                     </div>
                   </div>
@@ -171,7 +179,7 @@ export function TopChartsView({
                       <Flame className="w-3.5 h-3.5" />
                       <span>Chart Leader</span>
                     </div>
-                    <h2 className="text-base font-black text-white truncate leading-tight group-hover:text-[#1ed760] transition-colors">
+                    <h2 className="text-base font-black text-white truncate leading-tight drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]">
                       {topTrack.title}
                     </h2>
                     <p
@@ -179,14 +187,18 @@ export function TopChartsView({
                         e.stopPropagation();
                         onOpenArtist?.(topTrack.artist);
                       }}
-                      className="text-xs text-white/70 truncate mt-0.5 hover:underline cursor-pointer"
+                      className="text-xs text-white/80 font-medium truncate mt-0.5 hover:text-white hover:underline cursor-pointer transition-colors"
                     >
                       {topTrack.artist}
                     </p>
                   </div>
 
-                  {/* Play Action */}
-                  <button
+                  {/* Specular Liquid Emerald Play/Pause Action */}
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.92 }}
+                    transition={ACTIVE_CARD_SPRING}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (currentTrack?.id === topTrack.id) {
@@ -195,16 +207,21 @@ export function TopChartsView({
                         onSelectTrack(topTrack, tracks);
                       }
                     }}
-                    className="w-12 h-12 rounded-full bg-[#1ed760] text-black flex items-center justify-center shadow-[0_6px_20px_rgba(30,215,96,0.45)] group-hover:scale-105 active:scale-95 transition-all flex-shrink-0 cursor-pointer"
+                    className="w-12 h-12 rounded-full bg-[#1ed760] text-black flex items-center justify-center flex-shrink-0 cursor-pointer"
+                    style={{
+                      boxShadow:
+                        'inset 0 1.5px 1px rgba(255, 255, 255, 0.55), inset 0 -1px 1px rgba(0, 0, 0, 0.22), 0 8px 24px rgba(0, 0, 0, 0.5)',
+                    }}
+                    aria-label={isTopPlaying ? 'Pause chart leader' : 'Play chart leader'}
                   >
                     {isTopPlaying ? (
                       <Pause className="w-5 h-5 fill-current" />
                     ) : (
                       <Play className="w-5 h-5 fill-current ml-0.5" />
                     )}
-                  </button>
+                  </motion.button>
                 </div>
-              </div>
+              </motion.div>
             </div>
           )}
 
@@ -218,12 +235,14 @@ export function TopChartsView({
             {tracks.map((track, idx) => {
               const rankNum = idx + 1;
               const formattedRank = rankNum < 10 ? `0${rankNum}` : `${rankNum}`;
-              const isCurrent = currentTrack && currentTrack.id === track.id;
+              const isCurrent = Boolean(currentTrack && currentTrack.id === track.id);
               const isLiked = likedTrackIds.has(track.id);
 
               return (
-                <div
+                <LiquidTrackSurface
                   key={`${track.id}-${idx}`}
+                  isActive={isCurrent}
+                  cover={track.cover}
                   onClick={() => {
                     if (isCurrent) {
                       onTogglePlayPause?.();
@@ -231,16 +250,15 @@ export function TopChartsView({
                       onSelectTrack(track, tracks);
                     }
                   }}
-                  className={`group flex items-center justify-between p-2 rounded-2xl cursor-pointer transition-all active:scale-[0.99] ${
-                    isCurrent ? 'bg-white/[0.1] border border-[#1ed760]/30' : 'hover:bg-white/[0.05]'
-                  }`}
+                  inactiveClassName="hover:bg-white/[0.05]"
+                  className="group flex items-center justify-between p-2 rounded-2xl transition-colors"
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1">
                     {/* Rank Number & Trend Indicator */}
                     <div className="w-8 flex flex-col items-center justify-center flex-shrink-0">
                       <span
                         className={`text-sm font-black font-mono tracking-tighter ${
-                          rankNum <= 3 ? 'text-[#1ed760]' : 'text-white/60'
+                          isCurrent || rankNum <= 3 ? 'text-[#1ed760]' : 'text-white/60'
                         }`}
                       >
                         {formattedRank}
@@ -258,29 +276,39 @@ export function TopChartsView({
                       </span>
                     </div>
 
-                    {/* Artwork */}
-                    <SmartArtwork
-                      src={track.cover}
-                      title={track.title}
-                      artist={track.artist}
-                      className="w-11 h-11 rounded-xl object-cover flex-shrink-0 border border-white/[0.08]"
-                    />
+                    {/* Artwork with Active Scrim & Equalizer */}
+                    <div className="relative w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 border border-white/[0.1] bg-neutral-900 shadow-sm">
+                      <SmartArtwork
+                        src={track.cover}
+                        title={track.title}
+                        artist={track.artist}
+                        className="w-full h-full object-cover"
+                      />
+                      {isCurrent && <ActiveEqualizerOverlay isPlaying={isPlaying} compact />}
+                    </div>
 
-                    {/* Metadata */}
+                    {/* High-Contrast Metadata */}
                     <div className="min-w-0 flex-1">
-                      <h4
-                        className={`text-xs font-bold truncate leading-snug ${
-                          isCurrent ? 'text-[#1ed760]' : 'text-white group-hover:text-[#1ed760]'
-                        }`}
-                      >
-                        {track.title}
-                      </h4>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {isCurrent && <ActiveLiveDot isPlaying={isPlaying} />}
+                        <h4
+                          className={`text-xs font-bold truncate leading-snug ${
+                            isCurrent
+                              ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                              : 'text-white/95 group-hover:text-white'
+                          }`}
+                        >
+                          {track.title}
+                        </h4>
+                      </div>
                       <p
                         onClick={(e) => {
                           e.stopPropagation();
                           onOpenArtist?.(track.artist);
                         }}
-                        className="text-[11px] text-white/50 truncate hover:text-white cursor-pointer"
+                        className={`text-[11px] truncate hover:text-white cursor-pointer transition-colors ${
+                          isCurrent ? 'text-white/80 font-medium' : 'text-white/50'
+                        }`}
                       >
                         {track.artist}
                       </p>
@@ -288,7 +316,7 @@ export function TopChartsView({
                   </div>
 
                   {/* Right: Like Button & Context Menu */}
-                  <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+                  <div className="relative z-10 flex items-center gap-1.5 flex-shrink-0 ml-2">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -317,7 +345,7 @@ export function TopChartsView({
                       <MoreVertical className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
+                </LiquidTrackSurface>
               );
             })}
           </div>

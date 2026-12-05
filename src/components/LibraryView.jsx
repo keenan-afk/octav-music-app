@@ -1,6 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Plus, ArrowDownUp, Pin, Heart, Clock, Play, User } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
+import {
+  LiquidTrackSurface,
+  ActiveEqualizerOverlay,
+  ActiveLiveDot,
+} from './LiquidActiveTrack';
 import { useAuth } from '../context/useAuth';
 import { getDownloadedPlaylists } from '../services/offlineCache';
 
@@ -21,9 +26,11 @@ export function LibraryView({
   recentlyPlayed = [],
   followedArtists = [],
   currentTrack,
+  isPlaying = false,
   onOpenPlaylist,
   onOpenArtist,
   onSelectTrack,
+  onTogglePlayPause,
   onOpenCreatePlaylist,
   onProfileClick,
 }) {
@@ -387,39 +394,67 @@ export function LibraryView({
               <span>Recently Played</span>
             </div>
 
-            <div className="flex flex-col gap-1">
-              {recentlyPlayed.slice(0, 5).map((track, idx) => (
-                <div
-                  key={`${track.id}-${idx}`}
-                  onClick={() => onSelectTrack(track, recentlyPlayed)}
-                  className="flex items-center justify-between p-2 rounded-xl hover:bg-white/[0.06] active:scale-[0.99] transition-all cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <SmartArtwork
-                      src={track.cover}
-                      title={track.title}
-                      artist={track.artist}
-                      className="w-10 h-10 rounded-lg object-cover flex-shrink-0 border border-white/[0.06]"
-                    />
-                    <div className="min-w-0">
-                      <p
-                        className={`text-xs font-bold truncate ${
-                          currentTrack?.id === track.id ? 'text-[#1ed760]' : 'text-white'
-                        }`}
-                      >
-                        {track.title}
-                      </p>
-                      <p className="text-[11px] text-white/50 truncate font-medium">
-                        {track.artist}
-                      </p>
+            <div className="flex flex-col gap-1.5">
+              {recentlyPlayed.slice(0, 5).map((track, idx) => {
+                const isCurrent = Boolean(currentTrack && currentTrack.id === track.id);
+                return (
+                  <LiquidTrackSurface
+                    key={`${track.id}-${idx}`}
+                    isActive={isCurrent}
+                    cover={track.cover}
+                    onClick={() => {
+                      if (isCurrent && onTogglePlayPause) {
+                        onTogglePlayPause();
+                      } else {
+                        onSelectTrack(track, recentlyPlayed);
+                      }
+                    }}
+                    inactiveClassName="hover:bg-white/[0.06]"
+                    className="flex items-center justify-between p-2 rounded-xl transition-colors"
+                  >
+                    <div className="relative z-10 flex items-center gap-3 min-w-0">
+                      <div className="relative w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 border border-white/[0.1] bg-neutral-900">
+                        <SmartArtwork
+                          src={track.cover}
+                          title={track.title}
+                          artist={track.artist}
+                          className="w-full h-full object-cover"
+                        />
+                        {isCurrent && <ActiveEqualizerOverlay isPlaying={isPlaying} compact />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {isCurrent && <ActiveLiveDot isPlaying={isPlaying} />}
+                          <p
+                            className={`text-xs font-bold truncate ${
+                              isCurrent
+                                ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                                : 'text-white/95'
+                            }`}
+                          >
+                            {track.title}
+                          </p>
+                        </div>
+                        <p
+                          className={`text-[11px] truncate font-medium ${
+                            isCurrent ? 'text-white/80' : 'text-white/50'
+                          }`}
+                        >
+                          {track.artist}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  <span className="text-[11px] font-semibold text-white/40">
-                    {track.durationFormatted || '3:45'}
-                  </span>
-                </div>
-              ))}
+                    <span
+                      className={`relative z-10 text-[11px] font-semibold pl-2 flex-shrink-0 ${
+                        isCurrent ? 'text-white/80' : 'text-white/40'
+                      }`}
+                    >
+                      {track.durationFormatted || ''}
+                    </span>
+                  </LiquidTrackSurface>
+                );
+              })}
             </div>
           </div>
         )}

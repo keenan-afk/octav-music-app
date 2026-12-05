@@ -25,3 +25,9 @@ export const PLAYER_MORPH_SPRING = {
   damping: 34,
   mass: 0.85,
 };
+
+export const ACTIVE_CARD_SPRING = {
+  type: 'spring',
+  stiffness: 400,
+  damping: 32,
+};

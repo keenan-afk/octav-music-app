@@ -4,6 +4,11 @@ import { TopFilterBar } from './TopFilterBar';
 import { QuickJumpGrid } from './QuickJumpGrid';
 import { HorizontalShelf } from './HorizontalShelf';
 import { SmartArtwork } from './SmartArtwork';
+import {
+  LiquidTrackSurface,
+  ActiveEqualizerOverlay,
+  ActiveLiveDot,
+} from './LiquidActiveTrack';
 import { useAuth } from '../context/useAuth';
 import {
   fetchTrendingTracks,
@@ -468,37 +473,66 @@ export function HomeView({
                     </h3>
                     <div className="flex flex-col gap-1.5">
                       {categoryTrackList.map((track, idx) => {
-                        const isCurrent = currentTrack && currentTrack.id === track.id;
+                        const isCurrent = Boolean(currentTrack && currentTrack.id === track.id);
                         return (
-                          <div
+                          <LiquidTrackSurface
                             key={`${categoryMeta.id}-${track.id}-${idx}`}
+                            isActive={isCurrent}
+                            cover={track.cover}
                             onClick={() => {
                               if (isCurrent) onTogglePlayPause?.();
                               else onSelectTrack(track, categoryTrackList);
                             }}
-                            className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] active:scale-[0.99] transition-all cursor-pointer border border-white/[0.04]"
+                            inactiveClassName="bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.04]"
+                            className="flex items-center justify-between p-2 rounded-xl transition-colors"
                           >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <span className="w-5 text-center text-xs font-bold text-white/40 font-mono">
+                            <div className="relative z-10 flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-5 text-center text-xs font-bold font-mono ${
+                                  isCurrent ? 'text-[#1ed760]' : 'text-white/40'
+                                }`}
+                              >
                                 {idx + 1}
                               </span>
-                              <SmartArtwork
-                                src={track.cover}
-                                title={track.title}
-                                artist={track.artist}
-                                className="w-11 h-11 rounded-lg object-cover flex-shrink-0 border border-white/10"
-                              />
+                              <div className="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 border border-white/10 bg-neutral-900">
+                                <SmartArtwork
+                                  src={track.cover}
+                                  title={track.title}
+                                  artist={track.artist}
+                                  className="w-full h-full object-cover"
+                                />
+                                {isCurrent && <ActiveEqualizerOverlay isPlaying={isPlaying} compact />}
+                              </div>
                               <div className="min-w-0">
-                                <p className={`text-sm font-bold truncate ${isCurrent ? 'text-[#1ed760]' : 'text-white'}`}>
-                                  {track.title}
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {isCurrent && <ActiveLiveDot isPlaying={isPlaying} />}
+                                  <p
+                                    className={`text-sm font-bold truncate ${
+                                      isCurrent
+                                        ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                                        : 'text-white/95'
+                                    }`}
+                                  >
+                                    {track.title}
+                                  </p>
+                                </div>
+                                <p
+                                  className={`text-xs truncate ${
+                                    isCurrent ? 'text-white/80 font-medium' : 'text-white/50'
+                                  }`}
+                                >
+                                  {track.artist}
                                 </p>
-                                <p className="text-xs text-white/50 truncate">{track.artist}</p>
                               </div>
                             </div>
-                            <span className="text-[11px] text-white/40 font-mono pl-2 flex-shrink-0">
+                            <span
+                              className={`relative z-10 text-[11px] font-mono pl-2 flex-shrink-0 ${
+                                isCurrent ? 'text-white/80' : 'text-white/40'
+                              }`}
+                            >
                               {track.durationFormatted || ''}
                             </span>
-                          </div>
+                          </LiquidTrackSurface>
                         );
                       })}
                     </div>
@@ -536,18 +570,29 @@ export function HomeView({
 
           {((recommendationBase ? recommendedTracks : trendingTracks).length > 0) && (
             <div className="flex gap-3 px-4 overflow-x-auto scrollbar-none pb-2 pt-0.5">
-              {(recommendationBase ? recommendedTracks : trendingTracks).map((track) => (
+              {(recommendationBase ? recommendedTracks : trendingTracks).map((track) => {
+                const isCardCurrent = Boolean(currentTrack && currentTrack.id === track.id);
+                return (
                 <div
                   key={track.id}
-                  onClick={() => onSelectTrack(track, recommendationBase ? recommendedTracks : trendingTracks)}
+                  onClick={() => {
+                    if (isCardCurrent) onTogglePlayPause?.();
+                    else onSelectTrack(track, recommendationBase ? recommendedTracks : trendingTracks);
+                  }}
                   className="group flex-shrink-0 w-[148px] cursor-pointer active:scale-95 transition-transform duration-200"
                 >
                   <div
-                    className="relative w-[148px] h-[148px] rounded-xl overflow-hidden mb-2 border border-white/[0.08]"
-                    style={{
-                      boxShadow:
-                        'inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.4), 0 12px 28px rgba(0, 0, 0, 0.65)',
-                    }}
+                    className={`relative w-[148px] h-[148px] rounded-xl overflow-hidden mb-2 ${
+                      isCardCurrent ? 'liquid-glass-active-track' : 'border border-white/[0.08]'
+                    }`}
+                    style={
+                      isCardCurrent
+                        ? undefined
+                        : {
+                            boxShadow:
+                              'inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.4), 0 12px 28px rgba(0, 0, 0, 0.65)',
+                          }
+                    }
                   >
                     <SmartArtwork
                       src={track.cover}
@@ -555,25 +600,37 @@ export function HomeView({
                       artist={track.artist}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-60 pointer-events-none" />
-                    <div className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[#1ed760] text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transform translate-y-2 group-hover:translate-y-0 transition-all duration-300 shadow-[0_6px_16px_rgba(30,215,96,0.45)]">
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
-                    </div>
+                    {isCardCurrent ? (
+                      <ActiveEqualizerOverlay isPlaying={isPlaying} />
+                    ) : (
+                      <>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-60 pointer-events-none" />
+                        <div className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-[#1ed760] text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transform translate-y-2 group-hover:translate-y-0 transition-all duration-300 shadow-[0_6px_16px_rgba(30,215,96,0.45)]">
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                        </div>
+                      </>
+                    )}
                   </div>
-                  <h3 className="text-xs font-bold text-white leading-tight line-clamp-1 group-hover:text-[#1ed760] transition-colors">
-                    {track.title}
-                  </h3>
+                  <div className="flex items-center gap-1 min-w-0">
+                    {isCardCurrent && <ActiveLiveDot isPlaying={isPlaying} />}
+                    <h3 className="text-xs font-bold text-white leading-tight line-clamp-1 group-hover:text-white transition-colors">
+                      {track.title}
+                    </h3>
+                  </div>
                   <p
                     onClick={(e) => {
                       e.stopPropagation();
                       onOpenArtist?.(track.artist);
                     }}
-                    className="text-[11px] font-medium text-white/50 hover:text-white hover:underline leading-snug line-clamp-1 mt-0.5 cursor-pointer transition-colors"
+                    className={`text-[11px] font-medium hover:text-white hover:underline leading-snug line-clamp-1 mt-0.5 cursor-pointer transition-colors ${
+                      isCardCurrent ? 'text-white/80' : 'text-white/50'
+                    }`}
                   >
                     {track.artist}
                   </p>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -635,10 +692,12 @@ export function HomeView({
 
           <div className="grid grid-cols-2 gap-2">
             {(isTrending ? trendingDisplayTracks.slice(0, 16) : trendingDisplayTracks.slice(0, 6)).map((track) => {
-              const isCurrent = currentTrack && currentTrack.id === track.id;
+              const isCurrent = Boolean(currentTrack && currentTrack.id === track.id);
               return (
-                <div
+                <LiquidTrackSurface
                   key={track.id}
+                  isActive={isCurrent}
+                  cover={track.cover}
                   onClick={() => {
                     if (isCurrent) {
                       onTogglePlayPause?.();
@@ -646,33 +705,44 @@ export function HomeView({
                       onSelectTrack(track, trendingDisplayTracks);
                     }
                   }}
-                  className="group relative flex items-center h-16 rounded-xl overflow-hidden border border-white/[0.08] cursor-pointer active:scale-[0.98] transition-all bg-white/[0.04] hover:bg-white/[0.08] p-2 gap-2.5"
+                  inactiveClassName="border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"
+                  className="group flex items-center h-16 rounded-xl p-2 gap-2.5 transition-colors"
                 >
-                  <SmartArtwork
-                    src={track.cover}
-                    title={track.title}
-                    artist={track.artist}
-                    className="w-12 h-12 rounded-lg object-cover flex-shrink-0 border border-white/10"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-xs font-bold truncate ${
-                        isCurrent ? 'text-[#1ed760]' : 'text-white group-hover:text-[#1ed760]'
-                      }`}
-                    >
-                      {track.title}
-                    </p>
+                  <div className="relative z-10 w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 border border-white/10 bg-neutral-900">
+                    <SmartArtwork
+                      src={track.cover}
+                      title={track.title}
+                      artist={track.artist}
+                      className="w-full h-full object-cover"
+                    />
+                    {isCurrent && <ActiveEqualizerOverlay isPlaying={isPlaying} compact />}
+                  </div>
+                  <div className="relative z-10 min-w-0 flex-1">
+                    <div className="flex items-center gap-1 min-w-0">
+                      {isCurrent && <ActiveLiveDot isPlaying={isPlaying} />}
+                      <p
+                        className={`text-xs font-bold truncate ${
+                          isCurrent
+                            ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                            : 'text-white/95 group-hover:text-white'
+                        }`}
+                      >
+                        {track.title}
+                      </p>
+                    </div>
                     <p
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpenArtist?.(track.artist);
                       }}
-                      className="text-[10px] text-white/50 hover:text-white hover:underline truncate mt-0.5 cursor-pointer transition-colors"
+                      className={`text-[10px] hover:text-white hover:underline truncate mt-0.5 cursor-pointer transition-colors ${
+                        isCurrent ? 'text-white/80 font-medium' : 'text-white/50'
+                      }`}
                     >
                       {track.artist}
                     </p>
                   </div>
-                </div>
+                </LiquidTrackSurface>
               );
             })}
           </div>

@@ -16,6 +16,11 @@ import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { SmartArtwork } from './SmartArtwork';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import {
+  LiquidTrackSurface,
+  ActiveEqualizerOverlay,
+  ActiveLiveDot,
+} from './LiquidActiveTrack';
 import { SHEET_SPRING } from '../utils/motionConfig';
 import { fetchArtistDiscography } from '../services/musicApi';
 
@@ -256,31 +261,34 @@ export function ArtistProfileSheet({
             </div>
           ) : tracks.length > 0 ? (
             tracks.map((track, index) => {
-              const isCurrent = currentTrack?.id === track.id || currentTrack?.title === track.title;
+              const isCurrent = Boolean(
+                currentTrack && (currentTrack.id === track.id || currentTrack.title === track.title)
+              );
               const isLiked = likedTrackIds.has(track.id);
 
               return (
-                <div
+                <LiquidTrackSurface
                   key={track.id || index}
-                  onClick={() => onSelectTrack?.(track, tracks)}
-                  className={`group flex items-center justify-between p-3 rounded-2xl transition-all cursor-pointer active:scale-[0.99] ${isCurrent ? 'bg-white/[0.08]' : 'hover:bg-white/[0.04]'
-                    }`}
+                  isActive={isCurrent}
+                  cover={track.cover}
+                  onClick={() => {
+                    if (isCurrent && onTogglePlayPause) {
+                      onTogglePlayPause();
+                    } else {
+                      onSelectTrack?.(track, tracks);
+                    }
+                  }}
+                  inactiveClassName="hover:bg-white/[0.04]"
+                  className="group flex items-center justify-between p-3 rounded-2xl transition-colors"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1 pr-2">
+                  <div className="relative z-10 flex items-center gap-3.5 min-w-0 flex-1 pr-2">
                     {/* Track Rank Number */}
                     <span
-                      className={`w-4 text-center text-xs font-bold font-mono shrink-0 ${isCurrent ? 'text-[#1ed760]' : 'text-white/40 group-hover:text-white/70'
-                        }`}
+                      className={`w-4 text-center text-xs font-bold font-mono shrink-0 ${
+                        isCurrent ? 'text-[#1ed760]' : 'text-white/40 group-hover:text-white/70'
+                      }`}
                     >
-                      {isCurrent && isPlaying ? (
-                        <div className="flex items-end justify-center gap-[1px] h-3">
-                          <span className="w-0.5 bg-[#1ed760] h-2.5 animate-pulse" />
-                          <span className="w-0.5 bg-[#1ed760] h-3 animate-pulse delay-75" />
-                          <span className="w-0.5 bg-[#1ed760] h-1.5 animate-pulse delay-150" />
-                        </div>
-                      ) : (
-                        index + 1
-                      )}
+                      {index + 1}
                     </span>
 
                     {/* Artwork */}
@@ -291,24 +299,35 @@ export function ArtistProfileSheet({
                         artist={track.artist}
                         className="w-full h-full object-cover"
                       />
+                      {isCurrent && <ActiveEqualizerOverlay isPlaying={isPlaying} compact />}
                     </div>
 
                     {/* Title & Streams */}
                     <div className="min-w-0 flex-1">
-                      <h4
-                        className={`text-sm font-bold truncate leading-tight ${isCurrent ? 'text-[#1ed760]' : 'text-white group-hover:text-white'
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {isCurrent && <ActiveLiveDot isPlaying={isPlaying} />}
+                        <h4
+                          className={`text-sm font-bold truncate leading-tight ${
+                            isCurrent
+                              ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                              : 'text-white/95 group-hover:text-white'
                           }`}
+                        >
+                          {track.title}
+                        </h4>
+                      </div>
+                      <p
+                        className={`text-xs truncate font-medium mt-0.5 ${
+                          isCurrent ? 'text-white/80' : 'text-white/50'
+                        }`}
                       >
-                        {track.title}
-                      </h4>
-                      <p className="text-xs text-white/50 truncate font-medium mt-0.5">
                         {track.album || track.artist}
                       </p>
                     </div>
                   </div>
 
                   {/* Actions & Duration */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="relative z-10 flex items-center gap-2 shrink-0">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -323,7 +342,7 @@ export function ArtistProfileSheet({
                       />
                     </button>
 
-                    <span className="text-xs font-mono text-white/40 min-w-[34px] text-right">
+                    <span className={`text-xs font-mono min-w-[34px] text-right ${isCurrent ? 'text-white/80' : 'text-white/40'}`}>
                       {track.durationFormatted || '3:30'}
                     </span>
 
@@ -338,7 +357,7 @@ export function ArtistProfileSheet({
                       <MoreVertical className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
+                </LiquidTrackSurface>
               );
             })
           ) : (
