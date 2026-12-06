@@ -1,4 +1,4 @@
-import { isPreviewAudioUrl, isYouTubeStreamRef, resolveFullAudioStream } from './musicApi';
+import { isPreviewAudioUrl, isYouTubeStreamRef, resolveFullAudioStream } from './musicApi.js';
 
 const CACHE_NAME = 'octav-offline-audio-v1';
 const STORAGE_KEY_DOWNLOADS = 'octav_downloaded_playlists';
@@ -41,65 +41,107 @@ export async function getOfflineTrackUrl(trackId) {
 }
 
 /**
- * Download an entire playlist's tracks into the browser's CacheStorage for true offline playback.
+ * Download an entire playlist's tracks into CacheStorage for offline playback.
+ * Handles mixed catalogs (direct full streams + YouTube online-only tracks) gracefully:
+ * saves all direct streams available and reports skipped counts instead of silently failing.
  */
-export async function downloadPlaylistOffline(playlist, tracks = [], onProgress) {
+export async function downloadPlaylistOffline(
+  playlist,
+  tracks = [],
+  onProgress,
+  deps = {}
+) {
   if (!playlist || !Array.isArray(tracks) || tracks.length === 0) {
     throw new Error('Playlist has no tracks to download');
   }
-  if (typeof caches === 'undefined') {
+  const cacheStorage = deps.caches ?? (typeof caches !== 'undefined' ? caches : null);
+  const fetcher = deps.fetch ?? (typeof fetch !== 'undefined' ? fetch : null);
+  const resolver = deps.resolveFullAudioStream ?? resolveFullAudioStream;
+  if (!cacheStorage || !fetcher) {
     throw new Error('Offline storage is not supported in this browser');
   }
 
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await cacheStorage.open(CACHE_NAME);
   const downloadedTracks = [];
+  let skippedYouTubeCount = 0;
+  let skippedFailedCount = 0;
   let completed = 0;
 
   for (const track of tracks) {
     completed++;
     onProgress?.(completed, tracks.length, track);
     try {
-      const streamUrl =
-        track.resolvedStreamUrl ||
-        (await resolveFullAudioStream(track)) ||
-        track.audioUrl;
-
-      if (!streamUrl || isPreviewAudioUrl(streamUrl) || isYouTubeStreamRef(streamUrl)) {
+      const key = getOfflineCacheKey(track.id);
+      const existing = await cache.match(key);
+      if (existing) {
+        downloadedTracks.push({ ...track, isOfflineCached: true });
         continue;
       }
 
-      const key = getOfflineCacheKey(track.id);
-      const existing = await cache.match(key);
-      if (!existing) {
-        const res = await fetch(streamUrl, { mode: 'cors' });
-        if (!res.ok) continue;
-        await cache.put(key, res);
+      const streamUrl =
+        track.resolvedStreamUrl ||
+        (await resolver(track)) ||
+        track.audioUrl;
+
+      if (!streamUrl || isPreviewAudioUrl(streamUrl)) {
+        skippedFailedCount += 1;
+        continue;
       }
+      if (isYouTubeStreamRef(streamUrl)) {
+        skippedYouTubeCount += 1;
+        continue;
+      }
+
+      const res = await fetcher(streamUrl, { mode: 'cors' });
+      if (!res || !res.ok) {
+        skippedFailedCount += 1;
+        continue;
+      }
+      await cache.put(key, res);
       downloadedTracks.push({ ...track, isOfflineCached: true });
     } catch (err) {
+      skippedFailedCount += 1;
       console.warn('Offline cache skipped track:', track?.title, err);
     }
   }
 
   if (downloadedTracks.length === 0) {
-    throw new Error('Could not cache full streams for offline playback');
+    if (skippedYouTubeCount > 0 && skippedFailedCount === 0) {
+      throw new Error(`All ${skippedYouTubeCount} tracks stream via YouTube and are online-only`);
+    }
+    throw new Error(
+      `Could not cache offline audio (${skippedYouTubeCount} YouTube-only, ${skippedFailedCount} unavailable)`
+    );
   }
 
+  const skippedOnlineOnlyCount = skippedYouTubeCount + skippedFailedCount;
   const existingList = getDownloadedPlaylists().filter((p) => p.id !== playlist.id);
   const record = {
     id: playlist.id,
     title: playlist.title,
-    subtitle: `Downloaded • ${downloadedTracks.length} songs`,
+    subtitle:
+      skippedOnlineOnlyCount > 0
+        ? `Downloaded • ${downloadedTracks.length}/${tracks.length} offline`
+        : `Downloaded • ${downloadedTracks.length} songs`,
     curator: playlist.curator || 'Octav',
     cover: playlist.cover || downloadedTracks[0]?.cover || '',
     type: playlist.type || 'Playlist',
     isCustom: Boolean(playlist.isCustom),
     tracks: downloadedTracks,
+    cachedCount: downloadedTracks.length,
+    totalCount: tracks.length,
+    skippedOnlineOnlyCount,
     downloadedAt: Date.now(),
   };
 
   localStorage.setItem(STORAGE_KEY_DOWNLOADS, JSON.stringify([record, ...existingList]));
-  return record;
+  return {
+    record,
+    cachedCount: downloadedTracks.length,
+    skippedYouTubeCount,
+    skippedFailedCount,
+    totalCount: tracks.length,
+  };
 }
 
 export async function removePlaylistOffline(playlistId) {
@@ -121,4 +163,14 @@ export async function removePlaylistOffline(playlistId) {
       }
     } catch {}
   }
+}
+
+export function getOfflineCachedTrackIds() {
+  const ids = new Set();
+  for (const pl of getDownloadedPlaylists()) {
+    for (const t of pl.tracks || []) {
+      if (t?.id) ids.add(t.id);
+    }
+  }
+  return ids;
 }

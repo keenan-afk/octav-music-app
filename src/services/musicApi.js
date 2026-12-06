@@ -791,29 +791,46 @@ export async function resolveAudioStream(title, artist, fallbackUrl = '', target
   return '';
 }
 
+const preResolveInFlight = new Map();
+
 /**
  * Proactive background pre-resolver for the upcoming track in queue
- * Populates streamCache ahead of time to enable 100% synchronous, gapless background autoplay on mobile
+ * Uses single-flight deduplication per track+quality key and populates streamCache
+ * ahead of time for near-gapless background transitions.
  */
-export async function preResolveTrackStream(track) {
-  if (!track || !track.title) return '';
+export async function preResolveTrackStream(track, options = {}) {
+  if (!track || !track.title || options?.signal?.aborted) return '';
   const key = getStreamCacheKey(track);
   if (streamCache.has(key)) {
     const cached = streamCache.get(key);
-    track.resolvedStreamUrl = cached;
-    track.audioUrl = cached;
-    return cached;
-  }
-  try {
-    const full = await resolveFullAudioStream(track);
-    if (full && !isPreviewAudioUrl(full)) {
-      streamCache.set(key, full);
-      track.resolvedStreamUrl = full;
-      track.audioUrl = full;
-      return full;
+    if (cached && !isPreviewAudioUrl(cached)) {
+      track.resolvedStreamUrl = cached;
+      track.audioUrl = cached;
+      return cached;
     }
-  } catch { }
-  return '';
+  }
+
+  if (preResolveInFlight.has(key)) {
+    return preResolveInFlight.get(key);
+  }
+
+  const job = (async () => {
+    try {
+      const full = await resolveFullAudioStream(track, { signal: options?.signal });
+      if (full && !isPreviewAudioUrl(full)) {
+        streamCache.set(key, full);
+        track.resolvedStreamUrl = full;
+        track.audioUrl = full;
+        return full;
+      }
+    } catch { }
+    return '';
+  })().finally(() => {
+    preResolveInFlight.delete(key);
+  });
+
+  preResolveInFlight.set(key, job);
+  return job;
 }
 
 export { streamCache };

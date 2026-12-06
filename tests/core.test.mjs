@@ -32,6 +32,7 @@ const {
   pickBestStreamCandidate,
   resolveAudioStream,
   resolveFullAudioStream,
+  preResolveTrackStream,
   dedupeTracks,
   getTrackDedupeKey,
   fetchSmartRadioRecommendations,
@@ -43,6 +44,13 @@ const {
   migrateGuestDataToUser,
   signInWithGoogle,
 } = await import('../src/services/authService.js');
+
+const {
+  downloadPlaylistOffline,
+  getDownloadedPlaylists,
+  getOfflineCachedTrackIds,
+  removePlaylistOffline,
+} = await import('../src/services/offlineCache.js');
 
 const { decryptDesEcb } = await import('../api/_des.js');
 const { resolveYtMusicSong } = await import('../api/ytmusic-resolve.js');
@@ -916,4 +924,117 @@ test('api/ytmusic-resolve picks verified official full-length songs, rejects Fun
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('preResolveTrackStream deduplicates concurrent in-flight lookups and populates streamCache', async () => {
+  streamCache.clear();
+  const originalFetch = globalThis.fetch;
+  let searchCalls = 0;
+
+  globalThis.fetch = async (url) => {
+    const str = String(url);
+    if (str.includes('/api/resolve-stream') || str.includes('saavn')) {
+      searchCalls += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          streamUrl: 'https://aac.saavncdn.com/015/7c65d7755d290a85a4b9a1234567890a_320.mp4',
+          data: {
+            results: [
+              {
+                name: 'Laskar Pelangi',
+                primaryArtists: 'Nidji',
+                duration: 245,
+                downloadUrl: [
+                  {
+                    quality: '320kbps',
+                    link: 'https://aac.saavncdn.com/015/7c65d7755d290a85a4b9a1234567890a_320.mp4',
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      };
+    }
+    return {
+      ok: false,
+      status: 404,
+      headers: { get: () => 'application/json' },
+    };
+  };
+
+  try {
+    const track = { id: 'nidji-lp', title: 'Laskar Pelangi', artist: 'Nidji', duration: 245 };
+    const [u1, u2] = await Promise.all([
+      preResolveTrackStream(track),
+      preResolveTrackStream(track),
+    ]);
+    assert.equal(u1, 'https://aac.saavncdn.com/015/7c65d7755d290a85a4b9a1234567890a_320.mp4');
+    assert.equal(u2, u1);
+    assert.equal(track.resolvedStreamUrl, u1);
+    const callsAfterConcurrent = searchCalls;
+
+    // Second call after completion must hit streamCache immediately with zero network fetches
+    const u3 = await preResolveTrackStream({ ...track });
+    assert.equal(u3, u1);
+    assert.equal(searchCalls, callsAfterConcurrent, 'Cached stream should require zero extra network calls');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('offlineCache downloadPlaylistOffline handles mixed direct streams and YouTube-only tracks gracefully', async () => {
+  localStorage.clear();
+  const cacheMap = new Map();
+  const fakeCaches = {
+    open: async () => ({
+      match: async (k) => cacheMap.get(k) || null,
+      put: async (k, res) => cacheMap.set(k, res),
+      delete: async (k) => cacheMap.delete(k),
+    }),
+  };
+
+  const playlist = { id: 'pl-mix-1', title: 'Indo Mix' };
+  const tracks = [
+    { id: 't-direct', title: 'Direct Hit', artist: 'Artist A' },
+    { id: 't-yt', title: 'YouTube Only', artist: 'Artist B' },
+  ];
+
+  const fakeResolver = async (t) =>
+    t.id === 't-direct' ? 'https://cdn.example.com/audio/direct.mp4' : 'yt://abc123XYZ00';
+  const fakeFetch = async () => ({ ok: true, blob: async () => ({ size: 4096 }) });
+
+  const result = await downloadPlaylistOffline(playlist, tracks, null, {
+    caches: fakeCaches,
+    resolveFullAudioStream: fakeResolver,
+    fetch: fakeFetch,
+  });
+
+  assert.equal(result.cachedCount, 1);
+  assert.equal(result.skippedYouTubeCount, 1);
+  assert.equal(result.skippedFailedCount, 0);
+  assert.equal(getDownloadedPlaylists().length, 1);
+  assert.equal(getOfflineCachedTrackIds().has('t-direct'), true);
+  assert.equal(getOfflineCachedTrackIds().has('t-yt'), false);
+
+  await assert.rejects(
+    () =>
+      downloadPlaylistOffline(
+        { id: 'pl-yt-only', title: 'YT Only' },
+        [{ id: 't-yt-2', title: 'YT Track', artist: 'Artist C' }],
+        null,
+        {
+          caches: fakeCaches,
+          resolveFullAudioStream: async () => 'yt://xyz98765432',
+          fetch: fakeFetch,
+        }
+      ),
+    /online-only/
+  );
+
+  await removePlaylistOffline('pl-mix-1');
+  assert.equal(getDownloadedPlaylists().length, 0);
 });

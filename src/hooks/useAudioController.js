@@ -48,7 +48,7 @@ function loadYouTubeIframeApi() {
     window.onYouTubeIframeAPIReady = () => {
       clearTimeout(timeoutId);
       if (typeof prevReady === 'function') {
-        try { prevReady(); } catch {}
+        try { prevReady(); } catch { }
       }
       resolve(window.YT);
     };
@@ -177,7 +177,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
           });
         }
       }
-    } catch {}
+    } catch { }
 
     // Cloud hydration for liked tracks & listening stats across devices
     async function hydrateLikedFromCloud() {
@@ -375,7 +375,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
   const isTrackSwitchingRef = useRef(false);
   const playRequestSeqRef = useRef(0);
   const playAbortControllerRef = useRef(null);
+  const prefetchAbortControllerRef = useRef(null);
   const prefetchedNextTrackIdRef = useRef(null);
+  const warmNextTrackRef = useRef();
 
   const recentlyPlayedRef = useRef(recentlyPlayed);
   useEffect(() => {
@@ -426,62 +428,82 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
   const likedTrackIds = new Set(likedTracks.map((t) => t.id));
   const isLiked = currentTrack ? likedTrackIds.has(currentTrack.id) : false;
 
-  // Ahead-of-time stream & HTTP audio buffer pre-resolution for upcoming tracks (instant screen-off transition)
-  useEffect(() => {
-    if (!currentTrack || !playlistQueue || playlistQueue.length === 0) return;
-    const currIdx = playlistQueue.findIndex((t) => t.id === currentTrack.id);
-    const startIdx = currIdx >= 0 ? currIdx + 1 : 0;
-    const sequentialUpcoming = playlistQueue.slice(startIdx, startIdx + 4);
-    // Include loop-back track[0] if nearing end of finite playlist
-    if (currIdx >= 0 && currIdx === playlistQueue.length - 1 && playlistQueue.length > 1) {
-      sequentialUpcoming.push(playlistQueue[0]);
-    }
-    const shuffleUpcoming = isShuffle
-      ? playlistQueue.filter((t, i) => i > currIdx).slice(0, 4)
-      : [];
-    const upcoming = Array.from(new Set([...sequentialUpcoming, ...shuffleUpcoming]));
+  // Resolve and pre-buffer ONLY the immediate Up Next track without triggering React queue re-renders
+  const warmNextQueueTrack = useCallback((options = {}) => {
+    const cTrack = currentTrackRef.current;
+    const curQueue = playlistQueueRef.current || [];
+    if (!cTrack || curQueue.length === 0) return;
 
-    upcoming.forEach((track, idx) => {
-      if (!track) return;
-      const hasFullUrl =
-        track.resolvedStreamUrl ||
-        (track.audioUrl &&
-          !track.audioUrl.includes('itunes.apple.com') &&
-          !track.audioUrl.includes('mzstatic') &&
-          !track.audioUrl.includes('AudioPreview'));
+    const currIdx = curQueue.findIndex((t) => t.id === cTrack.id);
+    if (currIdx === -1) return;
 
-      if (hasFullUrl) {
-        const url = track.resolvedStreamUrl || track.audioUrl;
-        if (idx === 0 && !isYouTubeStreamRef(url) && prefetchAudioRef.current && prefetchAudioRef.current.src !== url) {
-          prefetchAudioRef.current.src = url;
-          try {
-            prefetchAudioRef.current.load();
-          } catch {}
-        }
-        return;
+    const nextIdx =
+      currIdx + 1 < curQueue.length
+        ? currIdx + 1
+        : curQueue.length > 1
+          ? 0
+          : -1;
+    if (nextIdx === -1) return;
+
+    const nextTrackObj = curQueue[nextIdx];
+    if (!nextTrackObj || nextTrackObj.id === cTrack.id) return;
+
+    const alreadyWarmed = prefetchedNextTrackIdRef.current === nextTrackObj.id;
+    const cachedUrl =
+      streamCache.get(getStreamCacheKey(nextTrackObj)) ||
+      (nextTrackObj.resolvedStreamUrl && !isPreviewAudioUrl(nextTrackObj.resolvedStreamUrl)
+        ? nextTrackObj.resolvedStreamUrl
+        : '');
+
+    const warmBuffer = (url) => {
+      if (
+        url &&
+        !isPreviewAudioUrl(url) &&
+        !isYouTubeStreamRef(url) &&
+        prefetchAudioRef.current &&
+        prefetchAudioRef.current.src !== url
+      ) {
+        prefetchAudioRef.current.src = url;
+        try {
+          prefetchAudioRef.current.load();
+        } catch { }
       }
+    };
 
-      resolveFullAudioStream(track)
-        .then((resolvedUrl) => {
-          if (resolvedUrl && !isPreviewAudioUrl(resolvedUrl)) {
-            track.audioUrl = resolvedUrl;
-            track.resolvedStreamUrl = resolvedUrl;
-            if (idx === 0 && !isYouTubeStreamRef(resolvedUrl) && prefetchAudioRef.current && prefetchAudioRef.current.src !== resolvedUrl) {
-              prefetchAudioRef.current.src = resolvedUrl;
-              try {
-                prefetchAudioRef.current.load();
-              } catch {}
-            }
-            setPlaylistQueue((prev) =>
-              prev.map((t) =>
-                t.id === track.id ? { ...t, audioUrl: resolvedUrl, resolvedStreamUrl: resolvedUrl } : t
-              )
-            );
-          }
-        })
-        .catch(() => { });
-    });
-  }, [currentTrack, playlistQueue, isShuffle]);
+    if (cachedUrl) {
+      prefetchedNextTrackIdRef.current = nextTrackObj.id;
+      warmBuffer(cachedUrl);
+      return;
+    }
+
+    if (alreadyWarmed && !options.force) return;
+    prefetchedNextTrackIdRef.current = nextTrackObj.id;
+
+    prefetchAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    prefetchAbortControllerRef.current = controller;
+
+    preResolveTrackStream(nextTrackObj, { signal: controller.signal })
+      .then((resolvedUrl) => {
+        if (controller.signal.aborted || !resolvedUrl || isPreviewAudioUrl(resolvedUrl)) return;
+        warmBuffer(resolvedUrl);
+      })
+      .catch(() => { });
+  }, []);
+
+  useEffect(() => {
+    warmNextTrackRef.current = warmNextQueueTrack;
+  }, [warmNextQueueTrack]);
+
+  const currentTrackId = currentTrack?.id;
+  // Warm the #1 Up Next track whenever the active track or queue updates
+  useEffect(() => {
+    if (!currentTrackId || !playlistQueue || playlistQueue.length === 0) return;
+    warmNextQueueTrack({ force: false });
+    return () => {
+      prefetchAbortControllerRef.current?.abort();
+    };
+  }, [currentTrackId, playlistQueue, warmNextQueueTrack]);
 
   // Initialize HTML5 Audio Element
   useEffect(() => {
@@ -525,7 +547,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
             playbackRate: audio.playbackRate || 1.0,
             position: Math.min(Math.max(0, audio.currentTime || 0), audio.duration),
           });
-        } catch {}
+        } catch { }
       }
     };
 
@@ -586,30 +608,12 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
           audio.volume = curVol;
         }
 
-        // Proactively pre-resolve upcoming track once when nearing end (<35s)
-        if (audio.duration > 35 && audio.duration - cur < 35) {
-          const curQueue = playlistQueueRef.current || [];
-          const cTrack = currentTrackRef.current;
-          const curIdx = curQueue.findIndex((t) => t.id === cTrack?.id);
-          if (curIdx !== -1 && curQueue.length > 0) {
-            const nextTrackObj =
-              curIdx + 1 < curQueue.length ? curQueue[curIdx + 1] : curQueue[0];
-            if (nextTrackObj && prefetchedNextTrackIdRef.current !== nextTrackObj.id) {
-              prefetchedNextTrackIdRef.current = nextTrackObj.id;
-              preResolveTrackStream(nextTrackObj)
-                .then((url) => {
-                  if (
-                    url &&
-                    !url.includes('AudioPreview') &&
-                    prefetchAudioRef.current &&
-                    prefetchAudioRef.current.src !== url
-                  ) {
-                    prefetchAudioRef.current.src = url;
-                  }
-                })
-                .catch(() => { });
-            }
-          }
+        // Proactively pre-resolve & pre-buffer upcoming track once past 70% or <35s remaining
+        if (
+          audio.duration > 35 &&
+          (audio.duration - cur < 35 || cur / audio.duration >= 0.7)
+        ) {
+          warmNextTrackRef.current?.();
         }
       }
     };
@@ -695,15 +699,15 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
         clearInterval(ytTimerRef.current);
         ytTimerRef.current = null;
       }
-      try { ytPlayerRef.current?.destroy?.(); } catch {}
+      try { ytPlayerRef.current?.destroy?.(); } catch { }
       ytPlayerRef.current = null;
-      try { ytContainerRef.current?.remove?.(); } catch {}
+      try { ytContainerRef.current?.remove?.(); } catch { }
       ytContainerRef.current = null;
       audio.pause();
       if (activeBlobUrlRef.current) {
         try {
           URL.revokeObjectURL(activeBlobUrlRef.current);
-        } catch {}
+        } catch { }
         activeBlobUrlRef.current = null;
       }
       prefetchAudio.src = '';
@@ -928,7 +932,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
         try {
           if (audio && audio.src) audio.pause();
           if (activeEngineRef.current === 'youtube') ytPlayerRef.current?.pauseVideo?.();
-        } catch {}
+        } catch { }
         isTrackSwitchingRef.current = false;
       }
 
@@ -1048,7 +1052,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       if (activeBlobUrlRef.current) {
         try {
           URL.revokeObjectURL(activeBlobUrlRef.current);
-        } catch {}
+        } catch { }
         activeBlobUrlRef.current = null;
       }
 
@@ -1083,10 +1087,10 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
               audio.pause();
               audio.removeAttribute('src');
               audio.load();
-            } catch {}
+            } catch { }
           }
           if (activeEngineRef.current === 'youtube') {
-            try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
+            try { ytPlayerRef.current?.pauseVideo?.(); } catch { }
           }
           setIsLoading(false);
           setIsPlaying(false);
@@ -1117,7 +1121,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
               audio.pause();
               audio.removeAttribute('src');
               audio.load();
-            } catch {}
+            } catch { }
             isTrackSwitchingRef.current = false;
           }
 
@@ -1163,13 +1167,16 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
                     }
                     tracker.lastAudioTime = cur;
                   }
+                  if (ytDur > 35 && (ytDur - cur < 35 || cur / ytDur >= 0.7)) {
+                    warmNextTrackRef.current?.();
+                  }
                   const { loopA: lA, loopB: lB, isLooping: lOn } = loopRef.current;
                   if (lOn && lA !== null && lB !== null && cur >= lB) {
                     ytPlayerRef.current.seekTo?.(lA, true);
                     if (!document.hidden) setCurrentTime(lA);
                   }
                 }
-              } catch {}
+              } catch { }
             }, 250);
           };
 
@@ -1182,7 +1189,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
                 player.setVolume?.(Math.round((volumeRef.current || 0.8) * 100));
               }
               player.setPlaybackRate?.(playbackSpeedRef.current || 1.0);
-            } catch {}
+            } catch { }
           };
 
           if (!ytPlayerRef.current) {
@@ -1210,11 +1217,11 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
                     activeEngineRef.current !== 'youtube' ||
                     activeYtRequestIdRef.current !== playRequestSeqRef.current
                   ) {
-                    try { e.target.pauseVideo?.(); } catch {}
+                    try { e.target.pauseVideo?.(); } catch { }
                     return;
                   }
                   applyYtControls(e.target);
-                  try { e.target.playVideo?.(); } catch {}
+                  try { e.target.playVideo?.(); } catch { }
                   startPollLoop();
                 },
                 onStateChange: (e) => {
@@ -1292,7 +1299,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
             clearInterval(ytTimerRef.current);
             ytTimerRef.current = null;
           }
-          try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
+          try { ytPlayerRef.current?.pauseVideo?.(); } catch { }
         }
         activeEngineRef.current = 'html5';
 
@@ -1554,7 +1561,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
     }
     try {
       ytPlayerRef.current?.setPlaybackRate?.(val);
-    } catch {}
+    } catch { }
   }, []);
 
   // A-B Looper Controls
@@ -1608,7 +1615,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
         ytPlayerRef.current?.unMute?.();
         ytPlayerRef.current?.setVolume?.(Math.round(clamped * 100));
       }
-    } catch {}
+    } catch { }
     setIsMuted(clamped === 0);
   }, []);
 
@@ -1619,13 +1626,13 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       try {
         ytPlayerRef.current?.unMute?.();
         ytPlayerRef.current?.setVolume?.(Math.round((volume || 0.8) * 100));
-      } catch {}
+      } catch { }
     } else {
       setIsMuted(true);
       if (audioRef.current) audioRef.current.volume = 0;
       try {
         ytPlayerRef.current?.mute?.();
-      } catch {}
+      } catch { }
     }
   }, [isMuted, volume]);
 
@@ -1641,8 +1648,8 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
           : currentTrack?.id === targetId
             ? currentTrack
             : playlistQueue.find((t) => t.id === targetId) ||
-              recentlyPlayed.find((t) => t.id === targetId) ||
-              null;
+            recentlyPlayed.find((t) => t.id === targetId) ||
+            null;
 
       setLikedTracks((prev) => {
         const exists = prev.some((t) => t.id === targetId);
@@ -1708,7 +1715,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
             playbackRate: playbackSpeedRef.current || 1.0,
             position: Math.min(Math.max(0, livePos), duration),
           });
-        } catch {}
+        } catch { }
       }
     } catch (e) {
       console.warn('MediaSession metadata error:', e);
@@ -1759,7 +1766,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       navigator.mediaSession.setActionHandler('stop', () => {
         isManualPauseRef.current = true;
         audioRef.current?.pause();
-        try { ytPlayerRef.current?.pauseVideo?.(); } catch {}
+        try { ytPlayerRef.current?.pauseVideo?.(); } catch { }
         setIsPlaying(false);
       });
     } catch (e) {

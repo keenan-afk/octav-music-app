@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { WifiOff } from 'lucide-react';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { AmbientCanvas } from './components/AmbientCanvas';
 import { MiniPlayerIsland } from './components/MiniPlayerIsland';
@@ -17,7 +18,6 @@ const PlaylistDetailView = lazy(() => import('./components/PlaylistDetailView'))
 const SearchView = lazy(() => import('./components/SearchView'));
 const LibraryView = lazy(() => import('./components/LibraryView'));
 const TopChartsView = lazy(() => import('./components/TopChartsView'));
-const SpatialAudioModal = lazy(() => import('./components/SpatialAudioModal'));
 const ActionSheet = lazy(() => import('./components/ActionSheet'));
 const CreatePlaylistModal = lazy(() => import('./components/CreatePlaylistModal'));
 const ArtistProfileSheet = lazy(() => import('./components/ArtistProfileSheet'));
@@ -50,8 +50,23 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState('home');
   const [selectedPlaylist, setSelectedPlaylist] = useState(null);
+  const [libraryFilter, setLibraryFilter] = useState('Playlists');
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isSpatialModalOpen, setIsSpatialModalOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => setIsOffline(false);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+    };
+  }, []);
 
   // Artist Discography Sheet
   const [selectedArtist, setSelectedArtist] = useState(null);
@@ -216,6 +231,37 @@ export function App() {
           {/* Dynamic Ambient Color Bleed Canvas behind UI (z-0) */}
           <AmbientCanvas currentTrack={audio.currentTrack} />
 
+          {/* Offline Mode Status Banner */}
+          <AnimatePresence>
+            {isOffline && (
+              <motion.div
+                key="offline-banner"
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                className="relative z-30 mx-3 mt-2 px-3 py-2 rounded-2xl bg-[#161822]/90 backdrop-blur-xl border border-amber-400/25 flex items-center justify-between gap-2 text-xs shadow-lg"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <WifiOff className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <span className="font-semibold text-white/90 truncate">
+                    Offline Mode • Cached audio ready
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPlaylist(null);
+                    setLibraryFilter('Downloaded');
+                    setActiveTab('library');
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-amber-400 text-black text-[11px] font-bold flex-shrink-0 active:scale-95 transition-transform cursor-pointer"
+                >
+                  Downloads
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* Main Content Area */}
           <div className="relative z-10 flex-1 overflow-hidden flex flex-col">
             <Suspense fallback={null}>
@@ -285,6 +331,8 @@ export function App() {
                   onTogglePlayPause={audio.togglePlayPause}
                   onOpenCreatePlaylist={() => setIsCreatePlaylistOpen(true)}
                   onProfileClick={() => setIsProfileDrawerOpen(true)}
+                  activeFilter={libraryFilter}
+                  onFilterChange={setLibraryFilter}
                 />
               ) : (
                 /* Dynamic Personalized Home View */
@@ -449,13 +497,6 @@ export function App() {
           onCreate={handleCreatePlaylist}
         />
 
-        {/* Apple visionOS Spatial Audio & 5-Band Acoustic EQ Modal */}
-        <SpatialAudioModal
-          isOpen={isSpatialModalOpen}
-          onClose={() => setIsSpatialModalOpen(false)}
-          isPlaying={audio.isPlaying}
-        />
-
         {/* Spotify iOS Left Profile Drawer */}
         <ProfileDrawer
           isOpen={isProfileDrawerOpen}
@@ -470,7 +511,6 @@ export function App() {
           crossfadeDuration={audio.crossfadeDuration}
           onSetCrossfadeDuration={audio.setCrossfadeDuration}
           onOpenEQ={() => setIsAudioEQOpen(true)}
-          onOpenSpatialAudio={() => setIsSpatialModalOpen(true)}
           onOpenRecap={() => setIsRecapModalOpen(true)}
           onResetLibrary={() => {
             window.location.reload();
@@ -498,11 +538,12 @@ export function App() {
           formatTime={audio.formatTime}
         />
 
-        {/* Equalizer Modal */}
+        {/* Unified Audio, Spatial 3D & Equalizer Modal */}
         <AudioEQModal
           isOpen={isAudioEQOpen}
           onClose={() => setIsAudioEQOpen(false)}
           onShowToast={showToast}
+          isPlaying={audio.isPlaying}
         />
 
         {/* Interactive Up Next Queue Sheet */}

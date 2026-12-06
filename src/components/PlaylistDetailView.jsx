@@ -26,6 +26,7 @@ import {
   downloadPlaylistOffline,
   removePlaylistOffline,
   isPlaylistDownloaded,
+  getOfflineCachedTrackIds,
 } from '../services/offlineCache';
 import { fetchAlbumTracks, fetchGenrePlaylistTracks } from '../services/musicApi';
 
@@ -65,6 +66,7 @@ export function PlaylistDetailView({
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState('');
   const [isDownloaded, setIsDownloaded] = useState(() => isPlaylistDownloaded(playlist?.id));
+  const [offlineTrackIds, setOfflineTrackIds] = useState(() => getOfflineCachedTrackIds());
   const fileInputRef = useRef(null);
 
   const tracks = initialTracks.length > 0 ? initialTracks : fetchedAlbumTracks;
@@ -74,6 +76,7 @@ export function PlaylistDetailView({
     queueMicrotask(() => {
       if (!active) return;
       setIsDownloaded(isPlaylistDownloaded(playlist?.id));
+      setOfflineTrackIds(getOfflineCachedTrackIds());
       setFilterQuery('');
     });
     return () => {
@@ -168,6 +171,7 @@ export function PlaylistDetailView({
     if (isDownloaded) {
       await removePlaylistOffline(playlist.id);
       setIsDownloaded(false);
+      setOfflineTrackIds(getOfflineCachedTrackIds());
       onShowToast?.('Removed offline download');
       return;
     }
@@ -178,11 +182,17 @@ export function PlaylistDetailView({
     setIsDownloading(true);
     setDownloadProgress(`0/${tracks.length}`);
     try {
-      const record = await downloadPlaylistOffline(playlist, tracks, (done, total) => {
+      const result = await downloadPlaylistOffline(playlist, tracks, (done, total) => {
         setDownloadProgress(`${done}/${total}`);
       });
       setIsDownloaded(true);
-      onShowToast?.(`Saved ${record.tracks.length} songs for offline playback`);
+      setOfflineTrackIds(getOfflineCachedTrackIds());
+      const skipped = (result?.skippedYouTubeCount || 0) + (result?.skippedFailedCount || 0);
+      if (skipped > 0) {
+        onShowToast?.(`Saved ${result.cachedCount} offline • ${skipped} online-only`);
+      } else {
+        onShowToast?.(`Saved ${result.cachedCount} songs for offline playback`);
+      }
     } catch (err) {
       onShowToast?.(err.message || 'Failed downloading playlist');
     } finally {
@@ -521,6 +531,15 @@ export function PlaylistDetailView({
                         {track.explicit && (
                           <span className="text-[9px] font-bold px-1 rounded bg-white/20 text-white/90">
                             E
+                          </span>
+                        )}
+                        {(track.isOfflineCached || offlineTrackIds.has(track.id)) && (
+                          <span
+                            className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#1ed760]/15 text-[#1ed760]"
+                            title="Available offline"
+                          >
+                            <CheckCircle2 className="w-2.5 h-2.5" />
+                            <span>Offline</span>
                           </span>
                         )}
                         <p

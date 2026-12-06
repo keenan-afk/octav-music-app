@@ -1,20 +1,29 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { X, Sliders, RotateCcw, Check } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { X, Sliders, RotateCcw, Check, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { audioEqualizer, EQ_PRESETS, EQ_BANDS_INFO } from '../services/audioEqualizer';
 import { LiquidGlassSlider } from './LiquidGlassSlider';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import { LiquidToggle } from './LiquidControls';
 import { SHEET_SPRING } from '../utils/motionConfig';
 
 /**
- * 5-Band Studio Equalizer & IEM Monitor Reference Modal
+ * Unified Audio, Spatial 3D & 5-Band Studio Equalizer Modal (Settings only)
  * Frequencies: 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (-12dB to +12dB)
- * Audiophile Presets: Flat / IEM Reference, Rock & Metal, Vocal & Acoustic, Late Night Warm, Custom
+ * Combines Spatial Audio 3D virtualization modes, live spectrum visualizer, and 5-band tuning.
  */
-export function AudioEQModal({ isOpen, onClose, onShowToast }) {
+export function AudioEQModal({ isOpen, onClose, onShowToast, isPlaying = false }) {
   const dragControls = useDragControls();
   const [bandValues, setBandValues] = useState(() => audioEqualizer.getBandValues());
   const [activePreset, setActivePreset] = useState(() => audioEqualizer.getActivePreset());
+  const [isSpatialEnabled, setIsSpatialEnabled] = useState(
+    () => audioEqualizer.getSpatialSettings().isSpatialEnabled
+  );
+  const [spatialMode, setSpatialMode] = useState(
+    () => audioEqualizer.getSpatialSettings().spatialMode
+  );
+  const [spectrum, setSpectrum] = useState([22, 34, 28, 42, 30, 38, 24]);
+  const animFrameRef = useRef(null);
 
   // Sync state whenever modal opens
   useEffect(() => {
@@ -22,14 +31,83 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
     if (isOpen) {
       queueMicrotask(() => {
         if (!active) return;
+        const spatial = audioEqualizer.getSpatialSettings();
         setBandValues(audioEqualizer.getBandValues());
         setActivePreset(audioEqualizer.getActivePreset());
+        setIsSpatialEnabled(spatial.isSpatialEnabled);
+        setSpatialMode(spatial.spatialMode);
       });
     }
     return () => {
       active = false;
     };
   }, [isOpen]);
+
+  // Live spectrum visualizer loop when modal is open & track is playing
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const updateBars = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        animFrameRef.current = null;
+        return;
+      }
+      if (isPlaying) {
+        const raw = audioEqualizer.getFrequencyData();
+        const hasSignal = raw && raw.some((v) => v > 0);
+        if (hasSignal) {
+          setSpectrum([
+            raw[1] || 40,
+            raw[3] || 65,
+            raw[5] || 50,
+            raw[8] || 85,
+            raw[12] || 60,
+            raw[16] || 70,
+            raw[20] || 45,
+          ]);
+        } else {
+          setSpectrum([
+            30 + Math.sin(Date.now() / 200) * 20,
+            50 + Math.cos(Date.now() / 250) * 35,
+            40 + Math.sin(Date.now() / 180) * 25,
+            75 + Math.cos(Date.now() / 300) * 45,
+            45 + Math.sin(Date.now() / 220) * 30,
+            65 + Math.cos(Date.now() / 190) * 35,
+            35 + Math.sin(Date.now() / 240) * 20,
+          ]);
+        }
+      } else {
+        setSpectrum([12, 16, 14, 18, 15, 16, 12]);
+      }
+      animFrameRef.current = requestAnimationFrame(updateBars);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden && !animFrameRef.current) {
+        animFrameRef.current = requestAnimationFrame(updateBars);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    animFrameRef.current = requestAnimationFrame(updateBars);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    };
+  }, [isOpen, isPlaying]);
+
+  const handleSpatialToggle = () => {
+    const next = !isSpatialEnabled;
+    setIsSpatialEnabled(next);
+    audioEqualizer.toggleSpatial(next);
+    onShowToast?.(next ? 'Spatial Audio enabled' : 'Spatial Audio disabled');
+  };
+
+  const handleModeChange = (mode) => {
+    setSpatialMode(mode);
+    audioEqualizer.setSpatialMode(mode);
+  };
 
   // Handle individual slider drag
   const handleSliderChange = (bandId, value) => {
@@ -131,8 +209,8 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
                     <Sliders className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-lg font-black tracking-tight">Equalizer</h2>
-                    <p className="text-xs text-white/50">Adjust sound frequencies</p>
+                    <h2 className="text-lg font-black tracking-tight">Audio & Equalizer</h2>
+                    <p className="text-xs text-white/50">Spatial 3D stage & 5-band tuning</p>
                   </div>
                 </div>
                 <LiquidGlassButton
@@ -145,6 +223,63 @@ export function AudioEQModal({ isOpen, onClose, onShowToast }) {
                   <X className="w-4 h-4 text-white/90" />
                 </LiquidGlassButton>
               </div>
+            </div>
+
+            {/* Unified Spatial Audio 3D Toggle, Modes & Live Spectrum */}
+            <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#1ed760]" />
+                  <div>
+                    <span className="text-xs font-bold text-white block leading-tight">Spatial Audio 3D</span>
+                    <span className="text-[10px] text-white/45">Binaural widening & stage depth</span>
+                  </div>
+                </div>
+                <LiquidToggle
+                  checked={isSpatialEnabled}
+                  onChange={handleSpatialToggle}
+                  ariaLabel="Toggle Spatial Audio"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'stereo', label: 'Wide Stereo' },
+                  { id: 'studio', label: 'Studio' },
+                  { id: 'vision', label: 'Immersive 3D' },
+                ].map((m) => {
+                  const isSelected = spatialMode === m.id && isSpatialEnabled;
+                  return (
+                    <LiquidGlassButton
+                      key={m.id}
+                      variant={isSelected ? 'emerald' : 'glass'}
+                      disabled={!isSpatialEnabled}
+                      onClick={() => handleModeChange(m.id)}
+                      className={`py-1.5 px-2 rounded-full text-[11px] font-bold ${
+                        isSelected ? 'text-black' : 'text-white/65'
+                      }`}
+                    >
+                      {m.label}
+                    </LiquidGlassButton>
+                  );
+                })}
+              </div>
+
+              <div className="h-7 flex items-end justify-between px-2.5 bg-black/30 rounded-xl py-1">
+                {spectrum.map((val, idx) => (
+                  <div
+                    key={idx}
+                    className="w-5 rounded-full bg-gradient-to-t from-[#1ed760] to-emerald-300 transition-all duration-75"
+                    style={{
+                      height: `${Math.max(14, Math.min(100, val))}%`,
+                    }}
+                  />
+                ))}
+              </div>
+
+              <p className="text-[10px] text-white/45 leading-snug">
+                WebAudio DSP applies to direct streams; YouTube fallback embeds bypass browser EQ.
+              </p>
             </div>
 
             {/* 1-Tap Audiophile & Musician Presets Row */}

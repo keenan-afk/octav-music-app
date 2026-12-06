@@ -33,11 +33,21 @@ export function LibraryView({
   onTogglePlayPause,
   onOpenCreatePlaylist,
   onProfileClick,
+  activeFilter: controlledFilter,
+  onFilterChange,
 }) {
-  const [activeFilter, setActiveFilter] = useState('Playlists');
+  const [internalFilter, setInternalFilter] = useState('Playlists');
+  const activeFilter = controlledFilter || internalFilter;
+  const setActiveFilter = onFilterChange || setInternalFilter;
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [sortMode, setSortMode] = useState('Recents');
+
+  const downloadedPlaylists = useMemo(() => {
+    void activeFilter;
+    void customPlaylists;
+    return getDownloadedPlaylists();
+  }, [activeFilter, customPlaylists]);
 
   const cycleSortMode = () => {
     setSortMode((prev) => (prev === 'Recents' ? 'A-Z' : prev === 'A-Z' ? 'Most Songs' : 'Recents'));
@@ -144,7 +154,7 @@ export function LibraryView({
       items = [...albumsList, ...playlists.filter((p) => p.type === 'Album')];
     } else {
       // Downloaded: strictly show genuinely cached offline playlists
-      items = getDownloadedPlaylists();
+      items = downloadedPlaylists;
     }
 
     let result = items;
@@ -167,7 +177,7 @@ export function LibraryView({
       );
     }
     return result;
-  }, [activeFilter, allPlaylists, artistsList, albumsList, playlists, searchQuery, sortMode]);
+  }, [activeFilter, allPlaylists, artistsList, albumsList, playlists, downloadedPlaylists, searchQuery, sortMode]);
 
   const { user, isAuthenticated } = useAuth();
 
@@ -187,9 +197,8 @@ export function LibraryView({
               <User className="w-4 h-4 text-white/80" />
             )}
             <span
-              className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-[#050507] ${
-                isAuthenticated ? 'bg-[#1ed760]' : 'bg-white/40'
-              }`}
+              className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-[#050507] ${isAuthenticated ? 'bg-[#1ed760]' : 'bg-white/40'
+                }`}
             />
           </button>
           <h1 className="text-xl font-extrabold tracking-tight">Your Library</h1>
@@ -235,13 +244,14 @@ export function LibraryView({
             <button
               key={filter}
               onClick={() => setActiveFilter(filter)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-full transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap ${
-                isActive
-                  ? 'bg-white text-black font-bold shadow-sm'
-                  : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.12] border border-white/[0.06]'
-              }`}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-full transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap ${isActive
+                ? 'bg-white text-black font-bold shadow-sm'
+                : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.12] border border-white/[0.06]'
+                }`}
             >
-              {filter}
+              {filter === 'Downloaded' && downloadedPlaylists.length > 0
+                ? `Downloaded (${downloadedPlaylists.length})`
+                : filter}
             </button>
           );
         })}
@@ -268,36 +278,36 @@ export function LibraryView({
         {/* Liked Songs Special Pinned Row (shown on 'Playlists' filter, respects search filter) */}
         {activeFilter === 'Playlists' &&
           (!searchQuery.trim() || 'liked songs'.includes(searchQuery.toLowerCase().trim())) && (
-          <div
-            onClick={() => onOpenPlaylist(likedSongsPlaylist)}
-            className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] active:scale-[0.99] transition-all cursor-pointer border border-white/[0.04]"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              {/* Gradient Heart 48x48 */}
-              <div
-                className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/[0.1] shadow-md"
-                style={{
-                  background:
-                    'linear-gradient(135deg, #450af5 0%, #8e8ee5 50%, #c4efd9 100%)',
-                }}
-              >
-                <Heart className="w-6 h-6 fill-white text-white drop-shadow-sm" />
-              </div>
+            <div
+              onClick={() => onOpenPlaylist(likedSongsPlaylist)}
+              className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] active:scale-[0.99] transition-all cursor-pointer border border-white/[0.04]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {/* Gradient Heart 48x48 */}
+                <div
+                  className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/[0.1] shadow-md"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, #450af5 0%, #8e8ee5 50%, #c4efd9 100%)',
+                  }}
+                >
+                  <Heart className="w-6 h-6 fill-white text-white drop-shadow-sm" />
+                </div>
 
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-white truncate">Liked Songs</p>
-                <div className="flex items-center gap-1.5 mt-0.5 text-xs text-white/50 font-medium">
-                  <Pin className="w-3 h-3 fill-[#1ed760] text-[#1ed760]" />
-                  <span>Playlist • {likedTracks.length} songs</span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white truncate">Liked Songs</p>
+                  <div className="flex items-center gap-1.5 mt-0.5 text-xs text-white/50 font-medium">
+                    <Pin className="w-3 h-3 fill-[#1ed760] text-[#1ed760]" />
+                    <span>Playlist • {likedTracks.length} songs</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="p-2 text-white/40 hover:text-white">
-              <Play className="w-4 h-4 fill-current" />
+              <div className="p-2 text-white/40 hover:text-white">
+                <Play className="w-4 h-4 fill-current" />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
         {/* Displayed Items (Custom + Curated Playlists or Artists) */}
         {displayedItems.map((item) => (
@@ -357,17 +367,17 @@ export function LibraryView({
               {activeFilter === 'Downloaded'
                 ? 'No offline downloads yet'
                 : activeFilter === 'Artists'
-                ? 'No artists followed or saved yet'
-                : activeFilter === 'Albums'
-                ? 'No saved albums yet'
-                : 'Your library is empty'}
+                  ? 'No artists followed or saved yet'
+                  : activeFilter === 'Albums'
+                    ? 'No saved albums yet'
+                    : 'Your library is empty'}
             </h4>
             <p className="text-xs text-white/50 max-w-[250px] mb-4">
               {activeFilter === 'Downloaded'
                 ? 'Open any playlist and tap the download button to save songs for offline playback.'
                 : activeFilter === 'Artists'
-                ? 'Follow artists or save tracks to see them collected here.'
-                : 'Create your first playlist to organize your favorite songs on Octav.'}
+                  ? 'Follow artists or save tracks to see them collected here.'
+                  : 'Create your first playlist to organize your favorite songs on Octav.'}
             </p>
             {activeFilter === 'Playlists' && (
               <button
@@ -426,19 +436,17 @@ export function LibraryView({
                         <div className="flex items-center gap-1.5 min-w-0">
                           {isCurrent && <ActiveLiveDot isPlaying={isPlaying} />}
                           <p
-                            className={`text-xs font-bold truncate ${
-                              isCurrent
-                                ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
-                                : 'text-white/95'
-                            }`}
+                            className={`text-xs font-bold truncate ${isCurrent
+                              ? 'text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+                              : 'text-white/95'
+                              }`}
                           >
                             {track.title}
                           </p>
                         </div>
                         <p
-                          className={`text-[11px] truncate font-medium ${
-                            isCurrent ? 'text-white/80' : 'text-white/50'
-                          }`}
+                          className={`text-[11px] truncate font-medium ${isCurrent ? 'text-white/80' : 'text-white/50'
+                            }`}
                         >
                           {track.artist}
                         </p>
@@ -446,9 +454,8 @@ export function LibraryView({
                     </div>
 
                     <span
-                      className={`relative z-10 text-[11px] font-semibold pl-2 flex-shrink-0 ${
-                        isCurrent ? 'text-white/80' : 'text-white/40'
-                      }`}
+                      className={`relative z-10 text-[11px] font-semibold pl-2 flex-shrink-0 ${isCurrent ? 'text-white/80' : 'text-white/40'
+                        }`}
                     >
                       {track.durationFormatted || ''}
                     </span>
