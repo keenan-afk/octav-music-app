@@ -744,11 +744,21 @@ export function NowPlayingSheet({
         <div className="w-full max-w-[340px] mt-6">
           <LiquidSurface
             className="p-5 rounded-2xl"
-            style={{
-              background:
-                'linear-gradient(145deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 100%)',
-              backdropFilter: 'blur(32px) saturate(190%)',
-            }}
+            style={
+              isLight
+                ? {
+                    background:
+                      'linear-gradient(145deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 252, 0.78) 100%)',
+                    backdropFilter: 'blur(28px) saturate(185%)',
+                    border: '1px solid rgba(15, 20, 30, 0.08)',
+                    boxShadow: '0 10px 28px rgba(15, 20, 35, 0.08)',
+                  }
+                : {
+                    background:
+                      'linear-gradient(145deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 100%)',
+                    backdropFilter: 'blur(32px) saturate(190%)',
+                  }
+            }
           >
             <div className="flex items-center justify-between mb-3 gap-2">
               <div className="flex items-center gap-2 min-w-0">

@@ -371,7 +371,7 @@ export function App() {
           }`}
         >
           {/* Dynamic Ambient Color Bleed Canvas behind UI (z-0) */}
-          <AmbientCanvas currentTrack={audio.currentTrack} />
+          <AmbientCanvas currentTrack={audio.currentTrack} isLight={isLight} />
 
           {/* Offline Mode Status Banner */}
           <AnimatePresence>

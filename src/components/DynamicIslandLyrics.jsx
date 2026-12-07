@@ -68,7 +68,7 @@ export function DynamicIslandLyrics({
     [rawLyrics]
   );
 
-  const { activeLine, prevLine, nextLine, isIntro } = useMemo(
+  const { activeIndex, activeLine, prevLine, nextLine, isIntro } = useMemo(
     () => getSyncedLyricState(syncedLyrics, currentTime, lyricsOffset),
     [syncedLyrics, currentTime, lyricsOffset]
   );

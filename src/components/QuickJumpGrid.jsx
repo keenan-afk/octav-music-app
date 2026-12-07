@@ -42,7 +42,7 @@ export function QuickJumpGrid({
             {/* Left 56x56 Artwork or Liked Songs Gradient */}
             {isLikedCard ? (
               <div
-                className="relative z-10 w-14 h-14 flex-shrink-0 flex items-center justify-center overflow-hidden"
+                className="octav-on-media relative z-10 w-14 h-14 flex-shrink-0 flex items-center justify-center overflow-hidden"
                 style={{
                   background:
                     'linear-gradient(135deg, #450af5 0%, #8e8ee5 50%, #c4efd9 100%)',

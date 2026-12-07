@@ -538,7 +538,7 @@ export function SearchView({
                       setSearchTerm(displayTitle);
                     }
                   }}
-                  className="relative h-24 rounded-2xl overflow-hidden p-3.5 cursor-pointer active:scale-95 transition-transform duration-200 border border-white/[0.08]"
+                  className="octav-on-media relative h-24 rounded-2xl overflow-hidden p-3.5 cursor-pointer active:scale-95 transition-transform duration-200 border border-white/[0.08]"
                   style={{
                     backgroundColor: genre.color,
                     boxShadow:
