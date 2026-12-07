@@ -86,15 +86,34 @@ export function NowPlayingSheet({
       return true;
     }
   });
+  const [isHoldingMotion, setIsHoldingMotion] = useState(false);
   const rawTiltX = useMotionValue(0);
   const rawTiltY = useMotionValue(0);
   const rawPanX = useMotionValue(0);
   const rawPanY = useMotionValue(0);
-  const tiltX = useSpring(rawTiltX, { stiffness: 180, damping: 22 });
-  const tiltY = useSpring(rawTiltY, { stiffness: 180, damping: 22 });
-  const panX = useSpring(rawPanX, { stiffness: 180, damping: 22 });
-  const panY = useSpring(rawPanY, { stiffness: 180, damping: 22 });
+  const tiltX = useSpring(rawTiltX, { stiffness: 160, damping: 20 });
+  const tiltY = useSpring(rawTiltY, { stiffness: 160, damping: 20 });
+  const panX = useSpring(rawPanX, { stiffness: 160, damping: 20 });
+  const panY = useSpring(rawPanY, { stiffness: 160, damping: 20 });
   const isFollowing = isFollowingArtist ? isFollowingArtist(currentTrack?.artist) : false;
+
+  const activeOpen = Boolean(isOpen ?? isExpanded);
+
+  // Mobile Gyroscope 3D tilt (Auvalys `tiltForward` / `tiltSide` Glass Card Motion)
+  useEffect(() => {
+    if (!activeOpen || !isMotionPhoto || typeof window === 'undefined') return undefined;
+    const handleOrientation = (e) => {
+      if (e.gamma == null && e.beta == null) return;
+      const gx = Math.max(-25, Math.min(25, Number(e.gamma || 0))) / 25;
+      const by = Math.max(-25, Math.min(25, Number((e.beta ?? 45) - 45))) / 25;
+      rawTiltY.set(gx * 6);
+      rawTiltX.set(-by * 6);
+      rawPanX.set(-gx * 8);
+      rawPanY.set(-by * 8);
+    };
+    window.addEventListener('deviceorientation', handleOrientation, true);
+    return () => window.removeEventListener('deviceorientation', handleOrientation, true);
+  }, [activeOpen, isMotionPhoto, rawTiltX, rawTiltY, rawPanX, rawPanY]);
 
   const toggleMotionPhoto = (e) => {
     e.stopPropagation();
@@ -114,20 +133,19 @@ export function NowPlayingSheet({
     if (!rect.width || !rect.height) return;
     const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    rawTiltY.set(nx * 5.5);
-    rawTiltX.set(-ny * 5.5);
-    rawPanX.set(-nx * 7);
-    rawPanY.set(-ny * 7);
+    rawTiltY.set(nx * 6);
+    rawTiltX.set(-ny * 6);
+    rawPanX.set(-nx * 8);
+    rawPanY.set(-ny * 8);
   };
 
   const resetArtTilt = () => {
+    setIsHoldingMotion(false);
     rawTiltX.set(0);
     rawTiltY.set(0);
     rawPanX.set(0);
     rawPanY.set(0);
   };
-
-  const activeOpen = Boolean(isOpen ?? isExpanded);
 
   // Force Full-Screen Player scroll back to top whenever it opens or switches track
   useEffect(() => {
@@ -347,25 +365,39 @@ export function NowPlayingSheet({
             onPointerCancel={handleBodyPointerUp}
             className="relative z-10 flex-1 overflow-y-auto scrollbar-none px-6 pt-1 pb-12 flex flex-col items-center"
           >
-            {/* Cover Art Hero Stage (60fps Motion Photo mode + Static toggle) */}
+            {/* Cover Art Hero Stage (Auvalys-inspired 3D Motion Photo Glass Card + Soft Light) */}
             <div
+              onPointerDown={() => {
+                if (isMotionPhoto) setIsHoldingMotion(true);
+              }}
               onPointerMove={handleArtPointerMove}
               onPointerLeave={resetArtTilt}
               onPointerUp={resetArtTilt}
+              onPointerCancel={resetArtTilt}
               className="relative w-full max-w-[min(300px,36dvh)] aspect-square my-2 flex-shrink-0 flex items-center justify-center"
               style={{ perspective: 900 }}
             >
-              {/* Soft Living Ambient Halo behind card when Motion Photo is active */}
+              {/* Soft light around the card (multi-plane backlit ambient bloom synced with pan/play) */}
               {isMotionPhoto && currentTrack?.cover && (
                 <motion.div
                   aria-hidden="true"
+                  style={{
+                    x: panX,
+                    y: panY,
+                  }}
                   animate={
-                    isPlaying
-                      ? { scale: [1.02, 1.09, 1.02], opacity: [0.35, 0.55, 0.35] }
+                    isHoldingMotion
+                      ? { scale: 1.13, opacity: 0.72 }
+                      : isPlaying
+                      ? { scale: [1.03, 1.1, 1.03], opacity: [0.4, 0.62, 0.4] }
                       : { scale: 0.96, opacity: 0.25 }
                   }
-                  transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
-                  className="absolute inset-2 rounded-[26px] overflow-hidden blur-2xl pointer-events-none"
+                  transition={
+                    isHoldingMotion
+                      ? { duration: 0.28, ease: 'easeOut' }
+                      : { duration: 5.5, repeat: Infinity, ease: 'easeInOut' }
+                  }
+                  className="absolute inset-1 rounded-[28px] overflow-hidden blur-2xl pointer-events-none"
                 >
                   <img
                     src={currentTrack.cover}
@@ -376,7 +408,9 @@ export function NowPlayingSheet({
               )}
 
               <motion.div
-                animate={{ scale: isPlaying ? 1 : 0.92 }}
+                animate={{
+                  scale: isHoldingMotion ? 1.035 : isPlaying ? 1 : 0.92,
+                }}
                 transition={SHEET_SPRING}
                 style={{
                   rotateX: isMotionPhoto ? tiltX : 0,
@@ -392,20 +426,24 @@ export function NowPlayingSheet({
                 }}
                 className="relative w-full h-full rounded-[20px] overflow-hidden border border-white/[0.16] will-change-transform"
               >
-                {/* Parallax Kinetic Artwork Layer */}
+                {/* Parallax & Living Micro-Motion Photo Plane (60fps mobile orbital + gyro parallax) */}
                 <motion.div
                   style={{
                     x: isMotionPhoto ? panX : 0,
                     y: isMotionPhoto ? panY : 0,
                   }}
                   animate={
-                    isMotionPhoto && isPlaying
-                      ? { scale: [1.04, 1.09, 1.04] }
-                      : { scale: isMotionPhoto ? 1.03 : 1 }
+                    isHoldingMotion && isMotionPhoto
+                      ? { scale: 1.12, rotate: 0.6 }
+                      : isMotionPhoto && isPlaying
+                      ? { scale: [1.05, 1.11, 1.07, 1.05], rotate: [-0.4, 0.4, -0.2, -0.4] }
+                      : { scale: isMotionPhoto ? 1.04 : 1, rotate: 0 }
                   }
                   transition={
-                    isMotionPhoto && isPlaying
-                      ? { duration: 7.5, repeat: Infinity, ease: 'easeInOut' }
+                    isHoldingMotion
+                      ? { duration: 0.35, ease: 'easeOut' }
+                      : isMotionPhoto && isPlaying
+                      ? { duration: 9, repeat: Infinity, ease: 'easeInOut' }
                       : SHEET_SPRING
                   }
                   className="w-full h-full will-change-transform"
