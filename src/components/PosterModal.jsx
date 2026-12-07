@@ -136,15 +136,39 @@ export function PosterModal({
       canvas.height = H;
       const ctx = canvas.getContext('2d');
 
-      const loadImage = (src) =>
-        new Promise((resolve) => {
-          if (!src) return resolve(null);
+      let tempObjectUrl = '';
+      const loadImage = async (src) => {
+        if (!src) return null;
+        if (src.startsWith('blob:') || src.startsWith('data:')) {
+          return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = src;
+          });
+        }
+        try {
+          const res = await fetch(src, { mode: 'cors', cache: 'no-store' });
+          if (res.ok) {
+            const blob = await res.blob();
+            tempObjectUrl = URL.createObjectURL(blob);
+            return await new Promise((resolve) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => resolve(null);
+              img.src = tempObjectUrl;
+            });
+          }
+        } catch {}
+        return new Promise((resolve) => {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () => resolve(img);
           img.onerror = () => resolve(null);
-          img.src = src;
+          const sep = src.includes('?') ? '&' : '?';
+          img.src = `${src}${sep}octav_cors=1`;
         });
+      };
 
       const img = await loadImage(activePhotoSrc);
 
@@ -258,6 +282,11 @@ export function PosterModal({
       console.warn('Poster export failed:', err);
       onShowToast?.('Could not export poster');
     } finally {
+      if (tempObjectUrl) {
+        try {
+          URL.revokeObjectURL(tempObjectUrl);
+        } catch {}
+      }
       setIsExporting(false);
     }
   };

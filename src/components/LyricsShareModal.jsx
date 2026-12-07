@@ -16,12 +16,7 @@ export function LyricsShareModal({ isOpen, onClose, currentTrack, onShowToast })
       ? currentTrack.lyrics.map((l) => (typeof l === 'string' ? l : l.text))
       : currentTrack.plainLyrics
       ? currentTrack.plainLyrics.split('\n').filter((l) => l.trim().length > 0)
-      : [
-          "And it's hard to hold a candle",
-          'In the cold November rain',
-          "Don't you know you need somebody",
-          'Everybody needs somebody',
-        ];
+      : [currentTrack.title || 'Now Playing', currentTrack.artist || 'Octav Music'];
 
   const toggleLine = (idx) => {
     if (selectedIndices.includes(idx)) {
@@ -64,10 +59,24 @@ export function LyricsShareModal({ isOpen, onClose, currentTrack, onShowToast })
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, 1080, 1920);
 
-      // 2. Load Artwork for Ambient Background Bleed
+      // 2. Load Artwork cleanly via CORS-safe fetch/cache-bypass
+      let tempCoverUrl = '';
+      let coverSrc = currentTrack.cover;
+      if (coverSrc && !coverSrc.startsWith('blob:') && !coverSrc.startsWith('data:')) {
+        try {
+          const res = await fetch(coverSrc, { mode: 'cors', cache: 'no-store' });
+          if (res.ok) {
+            tempCoverUrl = URL.createObjectURL(await res.blob());
+            coverSrc = tempCoverUrl;
+          }
+        } catch {
+          const sep = coverSrc.includes('?') ? '&' : '?';
+          coverSrc = `${coverSrc}${sep}octav_cors=1`;
+        }
+      }
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = currentTrack.cover;
+      img.src = coverSrc;
 
       await new Promise((resolve) => {
         img.onload = resolve;
@@ -159,6 +168,11 @@ export function LyricsShareModal({ isOpen, onClose, currentTrack, onShowToast })
         ctx.fillRect(thumbX, thumbY, thumbSize, thumbSize);
       }
       ctx.restore();
+      if (tempCoverUrl) {
+        try {
+          URL.revokeObjectURL(tempCoverUrl);
+        } catch {}
+      }
 
       // Title & Artist Text
       ctx.fillStyle = '#ffffff';

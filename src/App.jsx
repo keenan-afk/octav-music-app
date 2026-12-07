@@ -291,11 +291,15 @@ export function App() {
                 initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
-                className="relative z-30 mx-3 mt-2 px-3 py-2 rounded-2xl bg-[#161822]/90 backdrop-blur-xl border border-amber-400/25 flex items-center justify-between gap-2 text-xs shadow-lg"
+                className={`relative z-30 mx-3 mt-2 px-3 py-2 rounded-2xl backdrop-blur-xl border flex items-center justify-between gap-2 text-xs shadow-lg ${
+                  isLight
+                    ? 'bg-amber-50/95 border-amber-400/50 text-[#0f141e]'
+                    : 'octav-on-media bg-[#161822]/90 border-amber-400/25 text-white'
+                }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <WifiOff className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                  <span className="font-semibold text-white/90 truncate">
+                  <WifiOff className={`w-3.5 h-3.5 flex-shrink-0 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
+                  <span className="font-semibold truncate">
                     Offline Mode • Cached audio ready
                   </span>
                 </div>
