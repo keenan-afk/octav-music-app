@@ -46,7 +46,7 @@ export function Toast({ toast, onDismiss }) {
           >
             <LiquidSurface
               rounded="rounded-full"
-              className="border border-white/[0.2]"
+              className="octav-theme-scope border border-white/[0.2]"
               contentClassName="px-4 py-2.5 flex items-center gap-2.5"
             >
               <div className="w-5 h-5 rounded-full bg-[#1ed760]/20 flex items-center justify-center text-[#1ed760] flex-shrink-0">

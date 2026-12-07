@@ -497,7 +497,7 @@ export function NowPlayingSheet({
                   aria-label={isMotionPhoto ? 'Disable Motion Photo' : 'Enable Motion Photo'}
                 >
                   <Aperture className={`w-3 h-3 ${isMotionPhoto ? 'text-[#1ed760]' : 'text-white/75'}`} />
-                  <span>{isMotionPhoto ? 'Motion' : 'Static'}</span>
+                  <span className="text-white">{isMotionPhoto ? 'Motion' : 'Static'}</span>
                 </button>
               </motion.div>
             </div>

@@ -246,7 +246,7 @@ export function SettingsDrawer({
                               onSetCrossfadeDuration?.(sec);
                               onShowToast?.(sec === 0 ? 'Crossfade turned off' : `Crossfade set to ${sec}s`);
                             }}
-                            className={`py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            className={`py-1.5 rounded-xl text-xs font-bold border transition-transform active:scale-95 cursor-pointer ${
                               active
                                 ? 'bg-[#1ed760] text-black border-[#1ed760]'
                                 : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
@@ -363,7 +363,7 @@ export function SettingsDrawer({
                               onChangeThemeMode?.(opt.id);
                               onShowToast?.(`Theme: ${opt.label}`);
                             }}
-                            className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                            className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1 transition-transform active:scale-95 cursor-pointer ${
                               active
                                 ? 'bg-[#1ed760] text-black border-[#1ed760]'
                                 : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10'
