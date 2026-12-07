@@ -2,6 +2,7 @@ export const STORAGE_KEY_ISLAND_CONFIG = 'octav_dynamic_island_config';
 
 export const DEFAULT_ISLAND_CONFIG = {
   enabled: true,
+  outsideApp: true, // Android system overlay pill when app goes to background
   fitCamera: true, // Split/anchor cleanly around front camera cutout
   cameraGap: 28, // Camera hole gap width in px (16 - 56)
   style: 'oled', // 'oled' | 'smoked' | 'frosted'

@@ -25,6 +25,7 @@ import { SmartArtwork } from './SmartArtwork';
 import { LiquidGlassSlider } from './LiquidGlassSlider';
 import { LiquidGlassButton } from './LiquidGlassButton';
 import { SHEET_SPRING, DROPLET_SPRING } from '../utils/motionConfig';
+import { getSyncedLyricState } from '../services/lyricsApi';
 
 /**
  * Full-Screen "Now Playing" Sheet
@@ -71,6 +72,8 @@ export function NowPlayingSheet({
   activePlaylistTitle = 'Now Playing',
   isFollowingArtist,
   onToggleFollowArtist,
+  lyricsOffset = 0,
+  onChangeLyricsOffset,
   isLight = false,
 }) {
   const dragControls = useDragControls();
@@ -162,17 +165,19 @@ export function NowPlayingSheet({
     return () => cancelAnimationFrame(raf);
   }, [activeOpen, currentTrack?.id]);
 
+  const { activeIndex: activeLyricIdx, isIntro: isLyricsIntro } = getSyncedLyricState(
+    currentTrack?.lyrics,
+    currentTime,
+    lyricsOffset
+  );
+
   // Auto-scroll lyrics ONLY inside lyricsScrollRef (never scroll the outer sheet container!)
   useEffect(() => {
     const container = lyricsScrollRef.current;
     if (!container || !currentTrack?.lyrics) return;
-    const activeIndex = currentTrack.lyrics.findIndex((l, i) => {
-      const nextTime = currentTrack.lyrics[i + 1]?.time ?? Infinity;
-      return currentTime >= l.time && currentTime < nextTime;
-    });
 
-    if (activeIndex !== -1) {
-      const element = container.children[activeIndex];
+    if (activeLyricIdx !== -1) {
+      const element = container.children[activeLyricIdx];
       if (element) {
         const targetTop =
           element.offsetTop - container.offsetTop - container.clientHeight / 2 + element.clientHeight / 2;
@@ -181,8 +186,10 @@ export function NowPlayingSheet({
           behavior: 'smooth',
         });
       }
+    } else if (isLyricsIntro) {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [currentTime, currentTrack]);
+  }, [activeLyricIdx, isLyricsIntro, currentTrack]);
 
   // Start sheet drag-to-dismiss from scrollable body ONLY when scrolled to top and dragging down
   const handleBodyPointerDown = (e) => {
@@ -743,11 +750,48 @@ export function NowPlayingSheet({
               backdropFilter: 'blur(32px) saturate(190%)',
             }}
           >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-white">
-                Lyrics
-              </span>
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between mb-3 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-white">
+                  Lyrics
+                </span>
+                {isLyricsIntro && currentTrack?.lyrics?.length > 0 && (
+                  <span className="text-[10px] font-bold text-[#1ed760] bg-[#1ed760]/15 px-2 py-0.5 rounded-full">
+                    Intro
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                {currentTrack?.lyrics?.length > 0 && onChangeLyricsOffset && (
+                  <div className="flex items-center rounded-full bg-white/[0.08] border border-white/10 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => onChangeLyricsOffset((lyricsOffset || 0) - 0.5)}
+                      className="px-2 py-1 text-[10px] font-bold text-white/80 hover:bg-white/15 cursor-pointer"
+                      title="Delay/advance lyrics -0.5s"
+                    >
+                      -0.5s
+                    </button>
+                    {Math.abs(lyricsOffset || 0) >= 0.05 && (
+                      <button
+                        type="button"
+                        onClick={() => onChangeLyricsOffset(0)}
+                        className="px-1.5 py-1 text-[10px] font-mono font-bold text-[#1ed760] hover:bg-white/10 cursor-pointer"
+                        title="Reset lyrics sync offset"
+                      >
+                        {lyricsOffset > 0 ? `+${lyricsOffset.toFixed(1)}s` : `${lyricsOffset.toFixed(1)}s`}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onChangeLyricsOffset((lyricsOffset || 0) + 0.5)}
+                      className="px-2 py-1 text-[10px] font-bold text-white/80 hover:bg-white/15 cursor-pointer"
+                      title="Advance lyrics +0.5s"
+                    >
+                      +0.5s
+                    </button>
+                  </div>
+                )}
                 <LiquidGlassButton
                   variant="pill"
                   onClick={onOpenLyricsShare}
@@ -766,13 +810,12 @@ export function NowPlayingSheet({
             >
               {currentTrack?.lyrics && currentTrack.lyrics.length > 0 ? (
                 currentTrack.lyrics.map((line, idx) => {
-                  const nextTime = currentTrack.lyrics[idx + 1]?.time ?? Infinity;
-                  const isLineActive = currentTime >= line.time && currentTime < nextTime;
+                  const isLineActive = idx === activeLyricIdx;
 
                   return (
                     <p
                       key={idx}
-                      onClick={() => onSeekTo(line.time)}
+                      onClick={() => onSeekTo(Math.max(0, line.time - (lyricsOffset || 0)))}
                       className={`text-base font-bold transition-all duration-300 cursor-pointer ${
                         isLineActive
                           ? 'text-white text-lg scale-[1.02] origin-left drop-shadow-[0_2px_10px_rgba(255,255,255,0.4)]'
@@ -783,9 +826,18 @@ export function NowPlayingSheet({
                     </p>
                   );
                 })
+              ) : currentTrack?.plainLyrics ? (
+                currentTrack.plainLyrics
+                  .split(/\r?\n/)
+                  .filter(Boolean)
+                  .map((lineText, idx) => (
+                    <p key={idx} className="text-sm font-semibold text-white/75 leading-relaxed">
+                      {lineText}
+                    </p>
+                  ))
               ) : (
                 <p className="text-sm text-white/40 italic py-4 text-center">
-                  Loading lyrics...
+                  No synced lyrics available
                 </p>
               )}
             </div>

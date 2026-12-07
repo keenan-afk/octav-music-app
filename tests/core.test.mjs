@@ -67,6 +67,11 @@ const {
   saveIslandConfig,
 } = await import('../src/services/dynamicIslandConfig.js');
 
+const {
+  parseLRC,
+  getSyncedLyricState,
+} = await import('../src/services/lyricsApi.js');
+
 const { decryptDesEcb } = await import('../api/_des.js');
 const { resolveYtMusicSong } = await import('../api/ytmusic-resolve.js');
 
@@ -1137,4 +1142,37 @@ test('appIconService bridges native OctavIcon plugin when running inside Capacit
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
   }
+});
+
+test('lyricsApi parseLRC supports multi-timestamps, [offset:] header, and keeps intro idle until vocal cue', () => {
+  const sampleLrc = [
+    '[ar:Sheila On 7]',
+    '[offset:+500]',
+    '[00:00.20]Sync by: Someone',
+    '[00:18.50][01:02.00]Seberapa pantaskah kau untuk kutunggu',
+    '[00:25.00]Cukup indahkah dirimu untuk selalu kunantikan',
+  ].join('\n');
+
+  const parsed = parseLRC(sampleLrc);
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].time, 18); // 18.50 - 0.50 offset
+  assert.equal(parsed[1].time, 24.5);
+  assert.equal(parsed[2].time, 61.5);
+
+  // During 10s intro: MUST NOT activate line 0 prematurely
+  const introState = getSyncedLyricState(parsed, 10);
+  assert.equal(introState.isIntro, true);
+  assert.equal(introState.activeIndex, -1);
+  assert.equal(introState.activeLine, null);
+
+  // After 18s cue enters: line 0 activates
+  const firstCue = getSyncedLyricState(parsed, 18.2);
+  assert.equal(firstCue.isIntro, false);
+  assert.equal(firstCue.activeIndex, 0);
+  assert.equal(firstCue.activeLine.text, 'Seberapa pantaskah kau untuk kutunggu');
+
+  // With -2s manual offset at 19s -> effective 17s (still intro)
+  const delayed = getSyncedLyricState(parsed, 19, -2);
+  assert.equal(delayed.isIntro, true);
+  assert.equal(delayed.activeIndex, -1);
 });

@@ -21,6 +21,12 @@ import {
   applyAppIconToDocument,
 } from './services/appIconService';
 import { loadIslandConfig, saveIslandConfig } from './services/dynamicIslandConfig';
+import { getSyncedLyricState } from './services/lyricsApi';
+import {
+  syncNativePlaybackState,
+  addNativeMediaCommandListener,
+  requestNotificationPermissionIfNeeded,
+} from './services/androidNativeService';
 
 const PlaylistDetailView = lazy(() => import('./components/PlaylistDetailView'));
 const SearchView = lazy(() => import('./components/SearchView'));
@@ -30,6 +36,7 @@ const ActionSheet = lazy(() => import('./components/ActionSheet'));
 const CreatePlaylistModal = lazy(() => import('./components/CreatePlaylistModal'));
 const ArtistProfileSheet = lazy(() => import('./components/ArtistProfileSheet'));
 const ProfileDrawer = lazy(() => import('./components/ProfileDrawer'));
+const SettingsDrawer = lazy(() => import('./components/SettingsDrawer'));
 const QueueSheet = lazy(() => import('./components/QueueSheet'));
 const PracticeStudioModal = lazy(() => import('./components/PracticeStudioModal'));
 const AudioEQModal = lazy(() => import('./components/AudioEQModal'));
@@ -97,8 +104,9 @@ export function App() {
   const [selectedArtist, setSelectedArtist] = useState(null);
   const [isArtistSheetOpen, setIsArtistSheetOpen] = useState(false);
 
-  // Left Profile Drawer
+  // Left Account Drawer & Right Settings Drawer
   const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState(false);
+  const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState(false);
 
   // Modals & Sheets
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false);
@@ -236,6 +244,87 @@ export function App() {
 
   const showDynamicIsland = Boolean(islandConfig.enabled && audio.currentTrack && !isExpanded);
 
+  // Sync live playback + active lyric line to Android Foreground Service & System Dynamic Island
+  const requestedNotifPermRef = useRef(false);
+  const lastNativeSigRef = useRef('');
+  const nativeLyricState = useMemo(
+    () =>
+      getSyncedLyricState(
+        audio.currentTrack?.lyrics,
+        audio.currentTime,
+        audio.lyricsOffset
+      ),
+    [audio.currentTrack?.lyrics, audio.currentTime, audio.lyricsOffset]
+  );
+
+  useEffect(() => {
+    const track = audio.currentTrack;
+    if (!track) return;
+    if (audio.isPlaying && !requestedNotifPermRef.current) {
+      requestedNotifPermRef.current = true;
+      requestNotificationPermissionIfNeeded();
+    }
+    const activeLyricText = nativeLyricState.activeLine?.text
+      ? nativeLyricState.activeLine.text
+      : nativeLyricState.isIntro
+      ? `${track.title} • Intro`
+      : track.title || '';
+
+    const sig = [
+      track.id,
+      track.title,
+      track.artist,
+      audio.isPlaying ? '1' : '0',
+      activeLyricText,
+      islandConfig.enabled && islandConfig.outsideApp ? '1' : '0',
+      islandConfig.style,
+      islandConfig.cameraGap,
+    ].join('|');
+
+    if (sig === lastNativeSigRef.current) return;
+    lastNativeSigRef.current = sig;
+
+    syncNativePlaybackState({
+      title: track.title,
+      artist: track.artist,
+      cover: track.cover,
+      lyric: activeLyricText,
+      isPlaying: audio.isPlaying,
+      duration: audio.duration,
+      currentTime: audio.currentTime,
+      overlayEnabled: Boolean(islandConfig.enabled && islandConfig.outsideApp),
+      pillStyle: islandConfig.style,
+      cameraGap: islandConfig.cameraGap,
+    });
+  }, [
+    audio.currentTrack,
+    audio.isPlaying,
+    audio.duration,
+    audio.currentTime,
+    nativeLyricState,
+    islandConfig.enabled,
+    islandConfig.outsideApp,
+    islandConfig.style,
+    islandConfig.cameraGap,
+  ]);
+
+  const audioActionsRef = useRef(audio);
+  useEffect(() => {
+    audioActionsRef.current = audio;
+  }, [audio]);
+
+  useEffect(() => {
+    return addNativeMediaCommandListener((action) => {
+      const ctrl = audioActionsRef.current;
+      if (!ctrl) return;
+      if (action === 'toggle') ctrl.togglePlayPause?.();
+      else if (action === 'play' && !ctrl.isPlaying) ctrl.togglePlayPause?.();
+      else if ((action === 'pause' || action === 'stop') && ctrl.isPlaying) ctrl.togglePlayPause?.();
+      else if (action === 'next') ctrl.nextTrack?.();
+      else if (action === 'prev') ctrl.prevTrack?.();
+    });
+  }, []);
+
   return (
     <div className="octav-outer-canvas w-full h-full min-h-[100dvh] bg-[#020204] flex items-center justify-center p-0 sm:p-4 overflow-hidden select-none">
       {/* Hidden Global Optical Liquid Glass Engine */}
@@ -266,6 +355,7 @@ export function App() {
           isPlaying={audio.isPlaying}
           currentTime={audio.currentTime}
           duration={audio.duration}
+          lyricsOffset={audio.lyricsOffset}
           isLight={isLight}
           onTogglePlayPause={audio.togglePlayPause}
           onPrevTrack={audio.prevTrack}
@@ -387,6 +477,7 @@ export function App() {
                   onTogglePlayPause={audio.togglePlayPause}
                   onOpenCreatePlaylist={() => setIsCreatePlaylistOpen(true)}
                   onProfileClick={() => setIsProfileDrawerOpen(true)}
+                  onSettingsClick={() => setIsSettingsDrawerOpen(true)}
                   activeFilter={libraryFilter}
                   onFilterChange={setLibraryFilter}
                 />
@@ -403,6 +494,7 @@ export function App() {
                   onTogglePlayPause={audio.togglePlayPause}
                   onOpenPlaylist={handleOpenPlaylist}
                   onProfileClick={() => setIsProfileDrawerOpen(true)}
+                  onSettingsClick={() => setIsSettingsDrawerOpen(true)}
                   onOpenArtist={handleOpenArtist}
                   onOpenRecap={() => setIsRecapModalOpen(true)}
                 />
@@ -498,6 +590,8 @@ export function App() {
             activePlaylistTitle={currentActivePlaylist?.title || "Now Playing"}
             isFollowingArtist={followedManager.isFollowingArtist}
             onToggleFollowArtist={followedManager.toggleFollowArtist}
+            lyricsOffset={audio.lyricsOffset}
+            onChangeLyricsOffset={audio.setLyricsOffset}
             isLight={isLight}
           />
         )}
@@ -564,21 +658,30 @@ export function App() {
           onCreate={handleCreatePlaylist}
         />
 
-        {/* Spotify iOS Left Profile Drawer */}
+        {/* Left Account Drawer (Strict Account & Profile Management) */}
         <ProfileDrawer
           isOpen={isProfileDrawerOpen}
           onClose={() => setIsProfileDrawerOpen(false)}
           likedTracksCount={audio.likedTracks.length}
           playlistsCount={playlistsManager.customPlaylists.length}
-          region={region}
-          onToggleRegion={handleToggleRegion}
           recentlyPlayed={audio.recentlyPlayed}
           onSelectTrack={audio.playTrack}
+          onShowToast={showToast}
+          onOpenRecap={() => setIsRecapModalOpen(true)}
+          onOpenSettings={() => setIsSettingsDrawerOpen(true)}
+          appIconId={appIconId}
+        />
+
+        {/* Dedicated Settings Drawer (EQ, Crossfade, Dynamic Island, Theme, App Icon) */}
+        <SettingsDrawer
+          isOpen={isSettingsDrawerOpen}
+          onClose={() => setIsSettingsDrawerOpen(false)}
+          region={region}
+          onToggleRegion={handleToggleRegion}
           onShowToast={showToast}
           crossfadeDuration={audio.crossfadeDuration}
           onSetCrossfadeDuration={audio.setCrossfadeDuration}
           onOpenEQ={() => setIsAudioEQOpen(true)}
-          onOpenRecap={() => setIsRecapModalOpen(true)}
           themeMode={themeMode}
           onChangeThemeMode={setThemeMode}
           islandConfig={islandConfig}
@@ -640,12 +743,13 @@ export function App() {
           onShowToast={showToast}
         />
 
-        {/* Auvalys-style Song Poster & Motion Photo 3D Studio */}
+        {/* Song Poster & Motion Photo 3D Studio */}
         <PosterModal
           isOpen={isPosterModalOpen}
           onClose={() => setIsPosterModalOpen(false)}
           currentTrack={posterTrack || audio.currentTrack}
           currentTime={audio.currentTime}
+          lyricsOffset={audio.lyricsOffset}
           onShowToast={showToast}
         />
 

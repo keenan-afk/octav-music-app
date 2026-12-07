@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe } from 'lucide-react';
+import { Globe, Settings } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { LiquidGlassButton } from './LiquidGlassButton';
 
@@ -14,6 +14,7 @@ export function TopFilterBar({
   region = 'ID',
   onToggleRegion,
   onProfileClick,
+  onSettingsClick,
 }) {
   const filters = region === 'ID' ? ['All', 'Indo Hits', 'Rock', 'Acoustic'] : ['All', 'Trending', 'Rock', 'Acoustic'];
   const { user, isAuthenticated, effectiveAvatar, effectiveDisplayName } = useAuth();
@@ -84,13 +85,12 @@ export function TopFilterBar({
         </div>
       </div>
 
-      {/* Right: Region Switcher */}
-      <div className="flex items-center gap-2 flex-shrink-0">
-        {/* Region Switcher Pill */}
+      {/* Right: Region Switcher & Dedicated Settings */}
+      <div className="flex items-center gap-1.5 flex-shrink-0">
         <LiquidGlassButton
           variant="pill"
           onClick={onToggleRegion}
-          className="px-3 py-1.5 rounded-full group"
+          className="px-2.5 py-1.5 rounded-full group"
           title={`Switch catalog region (Current: ${region === 'ID' ? 'Indonesia' : 'Global'})`}
         >
           <Globe className="w-3.5 h-3.5 text-[#1ED760]" />
@@ -98,6 +98,18 @@ export function TopFilterBar({
             {region === 'ID' ? 'ID' : 'Global'}
           </span>
         </LiquidGlassButton>
+
+        {onSettingsClick && (
+          <LiquidGlassButton
+            variant="glass"
+            onClick={onSettingsClick}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-white/85"
+            title="Settings"
+            ariaLabel="Open settings"
+          >
+            <Settings className="w-4 h-4" />
+          </LiquidGlassButton>
+        )}
       </div>
     </div>
   );

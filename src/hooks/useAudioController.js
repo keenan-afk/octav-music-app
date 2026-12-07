@@ -25,8 +25,34 @@ import { getOfflineTrackUrl } from '../services/offlineCache';
 const STORAGE_KEY_LIKED = 'octav_liked_tracks';
 const STORAGE_KEY_RECENT = 'octav_recent_tracks';
 const STORAGE_KEY_CROSSFADE = 'octav_crossfade';
+const STORAGE_KEY_LYRICS_OFFSETS = 'octav_lyrics_offsets';
 const LEGACY_STORAGE_KEY_LIKED = 'spotify_liquid_liked_tracks';
 const LEGACY_STORAGE_KEY_RECENT = 'spotify_liquid_recent_tracks';
+
+function readStoredLyricOffset(trackKey) {
+  if (!trackKey) return 0;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_LYRICS_OFFSETS);
+    if (!raw) return 0;
+    const map = JSON.parse(raw);
+    const val = Number(map?.[trackKey]);
+    return Number.isFinite(val) ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStoredLyricOffset(trackKey, offsetSec) {
+  if (!trackKey) return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_LYRICS_OFFSETS);
+    const map = raw ? JSON.parse(raw) : {};
+    const rounded = Math.round(Number(offsetSec || 0) * 10) / 10;
+    if (Math.abs(rounded) < 0.05) delete map[trackKey];
+    else map[trackKey] = rounded;
+    localStorage.setItem(STORAGE_KEY_LYRICS_OFFSETS, JSON.stringify(map));
+  } catch {}
+}
 
 let _ytIframeApiPromise = null;
 function loadYouTubeIframeApi() {
@@ -270,6 +296,7 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
 
   // Isolator mode state (normal | guitarFocus | backingTrack | bassPunch)
   const [isolatorMode, setIsolatorModeState] = useState('normal');
+  const [lyricsOffset, setLyricsOffsetState] = useState(0);
 
   const audioRef = useRef(null);
   const prefetchAudioRef = useRef(null);
@@ -278,6 +305,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
   const activeEngineRef = useRef('html5'); // 'html5' | 'youtube'
   const ytPlayerRef = useRef(null);
   const ytContainerRef = useRef(null);
+  const lyricsQueryDurationRef = useRef(0);
+  const lyricsDurationReconciledRef = useRef(false);
+  const reconcileLyricsForDurationRef = useRef(null);
   const ytTimerRef = useRef(null);
   const activeYtVideoIdRef = useRef('');
   const activeYtRequestIdRef = useRef(0);
@@ -533,7 +563,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
     const handleLoadedMetadata = () => {
       // True Track Duration from Full Audio Stream (guard against 30s preview metadata overwriting)
       if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration) && audio.duration > 35) {
-        setDuration(Math.floor(audio.duration));
+        const trueDur = Math.floor(audio.duration);
+        setDuration(trueDur);
+        reconcileLyricsForDurationRef.current?.(trueDur);
       } else if (currentTrackRef.current?.duration) {
         setDuration(currentTrackRef.current.duration);
       }
@@ -943,10 +975,14 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       setCurrentTime(0);
       setDuration(track.duration > 0 ? track.duration : 210);
 
-      // Reset A-B looper on new track
+      // Reset A-B looper & per-track lyrics sync offset on new track
       setLoopAState(null);
       setLoopBState(null);
       setIsLooping(false);
+      setLyricsOffsetState(readStoredLyricOffset(getTrackDedupeKey(track) || track.id));
+      const initialLookupDuration = track.duration > 25 ? Math.round(track.duration) : 0;
+      lyricsQueryDurationRef.current = initialLookupDuration;
+      lyricsDurationReconciledRef.current = false;
 
       const shouldResetQueue = Boolean(options?.resetQueue);
       let seededQueue = !shouldResetQueue && queue && Array.isArray(queue) && queue.length > 0 ? queue : null;
@@ -1000,10 +1036,43 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       };
 
       // Fetch real synced lyrics from LRCLIB concurrently (request-guarded)
+      reconcileLyricsForDurationRef.current = (actualSec) => {
+        if (
+          lyricsDurationReconciledRef.current ||
+          playRequestSeqRef.current !== requestId ||
+          signal.aborted ||
+          !actualSec ||
+          actualSec < 35
+        ) {
+          return;
+        }
+        const prevDur = lyricsQueryDurationRef.current || 0;
+        if (prevDur > 0 && Math.abs(actualSec - prevDur) < 4) {
+          lyricsDurationReconciledRef.current = true;
+          return;
+        }
+        lyricsDurationReconciledRef.current = true;
+        lyricsQueryDurationRef.current = actualSec;
+        fetchSyncedLyrics(track.artist, track.title, actualSec, signal)
+          .then(({ syncedLyrics, plainLyrics }) => {
+            if (playRequestSeqRef.current !== requestId || signal.aborted) return;
+            setCurrentTrack((prev) =>
+              prev && prev.id === track.id
+                ? {
+                  ...prev,
+                  lyrics: syncedLyrics || [],
+                  plainLyrics: plainLyrics || null,
+                }
+                : prev
+            );
+          })
+          .catch(() => { });
+      };
+
       fetchSyncedLyrics(
         track.artist,
         track.title,
-        track.duration > 0 ? track.duration : 0,
+        initialLookupDuration,
         signal
       )
         .then(({ syncedLyrics, plainLyrics }) => {
@@ -1234,7 +1303,11 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
                   const state = e.data;
                   if (state === 1) {
                     const ytDur = Number(e.target.getDuration?.() || 0);
-                    if (ytDur > 35) setDuration(Math.floor(ytDur));
+                    if (ytDur > 35) {
+                      const trueDur = Math.floor(ytDur);
+                      setDuration(trueDur);
+                      reconcileLyricsForDurationRef.current?.(trueDur);
+                    }
                     setIsPlaying(true);
                     setIsLoading(false);
                     if ('mediaSession' in navigator) {
@@ -1774,12 +1847,26 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
     }
   }, []);
 
+  const setLyricsOffset = useCallback(
+    (nextOffset) => {
+      const clamped = Math.max(-15, Math.min(15, Math.round(Number(nextOffset || 0) * 10) / 10));
+      setLyricsOffsetState(clamped);
+      const cur = currentTrackRef.current;
+      if (cur) {
+        writeStoredLyricOffset(getTrackDedupeKey(cur) || cur.id, clamped);
+      }
+    },
+    []
+  );
+
   return {
     currentTrack,
     isPlaying,
     isLoading,
     currentTime,
     duration,
+    lyricsOffset,
+    setLyricsOffset,
     progress: duration > 0 ? currentTime / duration : 0,
     volume,
     isMuted,

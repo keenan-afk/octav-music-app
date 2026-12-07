@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Plus, ArrowDownUp, Pin, Heart, Clock, Play, User } from 'lucide-react';
+import { Search, Plus, ArrowDownUp, Pin, Heart, Clock, Play, User, Settings } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
 import {
   LiquidTrackSurface,
@@ -33,6 +33,7 @@ export function LibraryView({
   onTogglePlayPause,
   onOpenCreatePlaylist,
   onProfileClick,
+  onSettingsClick,
   activeFilter: controlledFilter,
   onFilterChange,
 }) {
@@ -219,6 +220,17 @@ export function LibraryView({
           >
             <Plus className="w-5 h-5" />
           </button>
+          {onSettingsClick && (
+            <button
+              type="button"
+              onClick={onSettingsClick}
+              className="p-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/85 active:scale-90 transition-transform cursor-pointer"
+              title="Settings"
+              aria-label="Open settings"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 

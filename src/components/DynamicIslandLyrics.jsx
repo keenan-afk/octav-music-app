@@ -4,6 +4,7 @@ import { Play, Pause, SkipBack, SkipForward, ChevronUp, Maximize2, Music } from 
 import { SmartArtwork } from './SmartArtwork';
 import { LIQUID_SPRING, DROPLET_SPRING } from '../utils/motionConfig';
 import { DEFAULT_ISLAND_CONFIG } from '../services/dynamicIslandConfig';
+import { getSyncedLyricState } from '../services/lyricsApi';
 
 /**
  * Auvalys-style Dynamic Island Live Lyrics
@@ -21,6 +22,7 @@ export function DynamicIslandLyrics({
   isPlaying = false,
   currentTime = 0,
   duration = 0,
+  lyricsOffset = 0,
   isLight = false,
   onTogglePlayPause,
   onPrevTrack,
@@ -66,32 +68,15 @@ export function DynamicIslandLyrics({
     [rawLyrics]
   );
 
-  const activeIndex = useMemo(() => {
-    if (syncedLyrics.length === 0) return -1;
-    let found = -1;
-    for (let i = 0; i < syncedLyrics.length; i += 1) {
-      const nextTime = syncedLyrics[i + 1]?.time ?? Infinity;
-      if (currentTime >= syncedLyrics[i].time && currentTime < nextTime) {
-        found = i;
-        break;
-      }
-    }
-    return found;
-  }, [syncedLyrics, currentTime]);
-
-  const activeLine = activeIndex >= 0 ? syncedLyrics[activeIndex] : null;
-  const prevLine = activeIndex > 0 ? syncedLyrics[activeIndex - 1] : null;
-  const nextLine =
-    activeIndex >= 0 && activeIndex + 1 < syncedLyrics.length
-      ? syncedLyrics[activeIndex + 1]
-      : syncedLyrics.length > 0 && activeIndex === -1
-      ? syncedLyrics[0]
-      : null;
+  const { activeLine, prevLine, nextLine, isIntro } = useMemo(
+    () => getSyncedLyricState(syncedLyrics, currentTime, lyricsOffset),
+    [syncedLyrics, currentTime, lyricsOffset]
+  );
 
   const pillHeadline = activeLine?.text
     ? activeLine.text
-    : syncedLyrics.length > 0 && syncedLyrics[0]?.text
-    ? syncedLyrics[0].text
+    : isIntro
+    ? `${currentTrack?.title || 'Now Playing'} • Intro`
     : currentTrack?.title || 'Now Playing';
 
   // When splitting around the front camera cutout, divide the active lyric line cleanly left/right

@@ -42,6 +42,7 @@ export function HomeView({
   onTogglePlayPause,
   onOpenPlaylist,
   onProfileClick,
+  onSettingsClick,
   onOpenArtist,
   onOpenRecap,
 }) {
@@ -360,6 +361,7 @@ export function HomeView({
         region={region}
         onToggleRegion={onToggleRegion}
         onProfileClick={onProfileClick}
+        onSettingsClick={onSettingsClick}
       />
 
       {/* Randomized Conversational Greeting Header */}
