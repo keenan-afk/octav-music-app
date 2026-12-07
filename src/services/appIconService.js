@@ -67,12 +67,25 @@ export function getStoredAppIcon() {
   }
 }
 
+function applyNativeAppIcon(variant) {
+  if (typeof window === 'undefined' || !variant?.androidAliasName) return;
+  try {
+    const cap = window.Capacitor;
+    const isNative = typeof cap?.isNativePlatform === 'function' ? cap.isNativePlatform() : false;
+    const setIcon = cap?.Plugins?.OctavIcon?.setIcon;
+    if (isNative && typeof setIcon === 'function') {
+      Promise.resolve(setIcon({ alias: variant.androidAliasName })).catch(() => {});
+    }
+  } catch {}
+}
+
 export function setStoredAppIcon(id) {
   const variant = getAppIconVariant(id);
   try {
     localStorage.setItem(STORAGE_KEY_APP_ICON, variant.id);
   } catch {}
   applyAppIconToDocument(variant.id);
+  applyNativeAppIcon(variant);
   return variant;
 }
 

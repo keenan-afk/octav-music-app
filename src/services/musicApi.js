@@ -24,6 +24,33 @@ const ORGANIC_PALETTES = [
   { primary: '#2d3748', secondary: '#1a202c', accent: '#81e6d9' }, // Nordic Granite Teal
 ];
 
+const PRODUCTION_API_BASE = 'https://octav-music.vercel.app';
+
+/**
+ * Resolves API base URL safely across Web/Vercel (''), local dev (''), and Capacitor native APK.
+ */
+export function getApiBase() {
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE) {
+      return String(import.meta.env.VITE_API_BASE).replace(/\/+$/, '');
+    }
+  } catch {}
+  if (typeof window !== 'undefined') {
+    const isNativeCapacitor = Boolean(
+      window.Capacitor?.isNativePlatform?.() ||
+        window.location?.protocol === 'capacitor:' ||
+        window.location?.protocol === 'file:'
+    );
+    if (isNativeCapacitor) return PRODUCTION_API_BASE;
+  }
+  return '';
+}
+
+export function apiUrl(path = '') {
+  const base = getApiBase();
+  return base ? `${base}${path}` : path;
+}
+
 // In-memory TTL cache (30 mins) for resolved full-length audio stream URLs
 const STREAM_CACHE_TTL_MS = 30 * 60 * 1000;
 class TTLCache extends Map {
@@ -642,9 +669,13 @@ export async function resolveAudioStream(title, artist, fallbackUrl = '', target
   }
 
   // First-party Vercel Serverless resolver (with Edge cache) + verified fallback mirrors
+  const apiBase = getApiBase();
+  const useFirstPartyResolver =
+    Boolean(apiBase) ||
+    (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname));
   const mirrorEndpoints = [
-    ...(typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)
-      ? [(q) => `/api/resolve-stream?q=${encodeURIComponent(q)}&limit=12`]
+    ...(useFirstPartyResolver
+      ? [(q) => apiUrl(`/api/resolve-stream?q=${encodeURIComponent(q)}&limit=12`)]
       : []),
     (q) => `https://jiosaavn-api-private.vercel.app/search/songs?q=${encodeURIComponent(q)}&limit=12`,
     (q) => `https://jiosaavn-api-taupe.vercel.app/search/songs?query=${encodeURIComponent(q)}&limit=12`,
@@ -758,7 +789,9 @@ export async function resolveAudioStream(title, artist, fallbackUrl = '', target
     // Tier-2 Fallback: Official YouTube Music Song Resolver for viral / regional tracks missing on JioSaavn
     if (!signal?.aborted && typeof window !== 'undefined' && typeof fetch === 'function') {
       try {
-        const ytUrl = `/api/ytmusic-resolve?title=${encodeURIComponent(title || '')}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(targetDuration || 0)}`;
+        const ytUrl = apiUrl(
+          `/api/ytmusic-resolve?title=${encodeURIComponent(title || '')}&artist=${encodeURIComponent(artist || '')}&duration=${Math.round(targetDuration || 0)}`
+        );
         const ytRes = await fetch(ytUrl, { signal: safeTimeoutSignal(7000, signal) });
         const ct = ytRes.headers?.get?.('content-type') || '';
         if (ytRes.ok && ct.includes('application/json')) {
@@ -1067,7 +1100,7 @@ async function _fetchRelatedArtistNames(artistName = '', signal = null) {
   const shouldCallBridge = typeof window !== 'undefined' && typeof fetch === 'function';
   if (!shouldCallBridge) return [];
   try {
-    const res = await fetch(`/api/related?artist=${encodeURIComponent(clean)}&limit=8`, {
+    const res = await fetch(apiUrl(`/api/related?artist=${encodeURIComponent(clean)}&limit=8`), {
       signal: safeTimeoutSignal(4000, signal),
     });
     if (!res.ok) return [];
@@ -2168,9 +2201,13 @@ function _decodeBasicEntities(str = '') {
 
 async function _searchJioSaavnCatalog(query, limit = 6, signal = null) {
   if (signal?.aborted) return [];
+  const apiBase = getApiBase();
+  const useFirstPartyResolver =
+    Boolean(apiBase) ||
+    (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname));
   const endpoints = [
-    ...(typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)
-      ? [`/api/resolve-stream?q=${encodeURIComponent(query)}&limit=${limit}`]
+    ...(useFirstPartyResolver
+      ? [apiUrl(`/api/resolve-stream?q=${encodeURIComponent(query)}&limit=${limit}`)]
       : []),
     `https://jiosaavn-api-private.vercel.app/search/songs?q=${encodeURIComponent(query)}&limit=${limit}`,
     `https://jiosaavn-api-taupe.vercel.app/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`,

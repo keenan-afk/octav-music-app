@@ -38,6 +38,8 @@ const {
   fetchSmartRadioRecommendations,
   fetchHomeMoreLikeRecommendations,
   fetchArtistDiscography,
+  getApiBase,
+  apiUrl,
 } = await import('../src/services/musicApi.js');
 
 const {
@@ -1080,4 +1082,59 @@ test('dynamicIslandConfig loads defaults and persists camera cutout settings cle
   assert.equal(updated.cameraGap, 36);
   assert.equal(updated.style, 'smoked');
   assert.equal(loadIslandConfig().cameraGap, 36);
+});
+
+test('musicApi resolves relative API paths on web and production Vercel URL inside native Capacitor', () => {
+  const prevWindow = globalThis.window;
+  try {
+    delete globalThis.window;
+    assert.equal(getApiBase(), '');
+    assert.equal(apiUrl('/api/resolve-stream?id=1'), '/api/resolve-stream?id=1');
+
+    globalThis.window = {
+      location: { protocol: 'https:', origin: 'https://octav-music.vercel.app' },
+    };
+    assert.equal(getApiBase(), '');
+    assert.equal(apiUrl('/api/ytmusic-resolve?q=test'), '/api/ytmusic-resolve?q=test');
+
+    globalThis.window = {
+      location: { protocol: 'https:', origin: 'https://localhost' },
+      Capacitor: { isNativePlatform: () => true },
+    };
+    assert.equal(getApiBase(), 'https://octav-music.vercel.app');
+    assert.equal(
+      apiUrl('/api/resolve-stream?id=abc'),
+      'https://octav-music.vercel.app/api/resolve-stream?id=abc'
+    );
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});
+
+test('appIconService bridges native OctavIcon plugin when running inside Capacitor Android', () => {
+  localStorage.clear();
+  const prevWindow = globalThis.window;
+  const calls = [];
+  try {
+    globalThis.window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        Plugins: {
+          OctavIcon: {
+            setIcon: (payload) => {
+              calls.push(payload);
+              return Promise.resolve({ applied: payload.alias });
+            },
+          },
+        },
+      },
+    };
+    const chosen = setStoredAppIcon('emerald');
+    assert.equal(chosen.androidAliasName, '.MainActivityEmerald');
+    assert.deepEqual(calls, [{ alias: '.MainActivityEmerald' }]);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
 });

@@ -1,0 +1,9 @@
+{
+  "appId": "com.octav.music",
+  "appName": "Octav",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#050507"
+  }
+}
