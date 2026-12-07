@@ -60,7 +60,7 @@ export function QueueSheet({
                 onClose?.();
               }
             }}
-            className="relative w-full max-w-[430px] max-h-[85vh] overflow-hidden rounded-t-[36px] text-white z-10 liquid-glass-dock lg-rim flex flex-col"
+            className="octav-theme-scope relative w-full max-w-[430px] max-h-[85vh] overflow-hidden rounded-t-[36px] text-white z-10 liquid-glass-dock lg-rim flex flex-col"
           >
             {/* Grab Handle (Drag to dismiss) */}
             <div

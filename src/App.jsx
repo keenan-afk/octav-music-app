@@ -6,6 +6,7 @@ import { AmbientCanvas } from './components/AmbientCanvas';
 import { MiniPlayerIsland } from './components/MiniPlayerIsland';
 import { NowPlayingSheet } from './components/NowPlayingSheet';
 import { FloatingTabDock } from './components/FloatingTabDock';
+import { DynamicIslandLyrics } from './components/DynamicIslandLyrics';
 import { HomeView } from './components/HomeView';
 import { Toast } from './components/Toast';
 import { useAuth } from './context/useAuth';
@@ -13,6 +14,12 @@ import { useAudioController } from './hooks/useAudioController';
 import { usePlaylists } from './hooks/usePlaylists';
 import { useFollowedArtists } from './hooks/useFollowedArtists';
 import { useRegion } from './hooks/useRegion';
+import { useTheme } from './hooks/useTheme';
+import {
+  getStoredAppIcon,
+  setStoredAppIcon,
+  applyAppIconToDocument,
+} from './services/appIconService';
 
 const PlaylistDetailView = lazy(() => import('./components/PlaylistDetailView'));
 const SearchView = lazy(() => import('./components/SearchView'));
@@ -32,6 +39,33 @@ const AuthModal = lazy(() => import('./components/AuthModal'));
 export function App() {
   const { user } = useAuth();
   const { region, toggleRegion } = useRegion();
+  const { themeMode, setThemeMode, isLight } = useTheme();
+  const [appIconId, setAppIconId] = useState(() => getStoredAppIcon());
+  const [dynamicIslandEnabled, setDynamicIslandEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('octav_dynamic_island_lyrics');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    applyAppIconToDocument(appIconId);
+  }, [appIconId]);
+
+  const handleChangeAppIcon = useCallback((nextId) => {
+    const applied = setStoredAppIcon(nextId);
+    setAppIconId(applied.id);
+  }, []);
+
+  const handleToggleDynamicIsland = useCallback((next) => {
+    const val = Boolean(next);
+    setDynamicIslandEnabled(val);
+    try {
+      localStorage.setItem('octav_dynamic_island_lyrics', String(val));
+    } catch {}
+  }, []);
 
   // Single-Instance Toast State (Strictly one toast, never loops or auto-refires)
   const [toast, setToast] = useState(null);
@@ -207,8 +241,10 @@ export function App() {
     return selectedPlaylist;
   }, [selectedPlaylist, playlistsManager.customPlaylists, audio.likedTracks]);
 
+  const showDynamicIsland = Boolean(dynamicIslandEnabled && audio.currentTrack && !isExpanded);
+
   return (
-    <div className="w-full h-full min-h-screen bg-[#020204] flex items-center justify-center p-0 sm:p-4 overflow-hidden select-none">
+    <div className="octav-outer-canvas w-full h-full min-h-[100dvh] bg-[#020204] flex items-center justify-center p-0 sm:p-4 overflow-hidden select-none">
       {/* Hidden Global Optical Liquid Glass Engine */}
       <LiquidGlassFilter />
 
@@ -219,15 +255,38 @@ export function App() {
           style={{
             background: audio.currentTrack?.palette?.primary || '#104e38',
             filter: 'blur(160px)',
-            opacity: 0.28,
+            opacity: isLight ? 0.16 : 0.28,
           }}
         />
       </div>
 
-      {/* Mobile Shell: Full viewport on mobile, locked max-w-[430px] with Sleek Device Frame on desktop */}
-      <div className="relative w-full max-w-full sm:max-w-[430px] h-[100dvh] sm:h-[94dvh] max-h-none sm:max-h-[920px] bg-[#050507] sm:rounded-[52px] sm:border-[10px] sm:border-[#16161c] sm:ring-1 sm:ring-white/10 sm:shadow-[0_30px_90px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col z-10">
+      {/* Mobile Shell: Edge-to-edge 100dvh on mobile/APK, crisp device frame on desktop */}
+      <div
+        className="octav-mobile-shell relative w-full max-w-full sm:max-w-[430px] h-[100dvh] sm:h-[94dvh] max-h-none sm:max-h-[920px] bg-[#050507] sm:rounded-[52px] sm:border-[10px] sm:border-[#16161c] sm:ring-1 sm:ring-white/10 sm:shadow-[0_30px_90px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col z-10"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      >
+        {/* In-App Dynamic Island Live Lyrics (Auvalys-inspired, safe-area top) */}
+        <DynamicIslandLyrics
+          enabled={dynamicIslandEnabled}
+          visible={Boolean(audio.currentTrack && !isExpanded)}
+          currentTrack={audio.currentTrack}
+          isPlaying={audio.isPlaying}
+          currentTime={audio.currentTime}
+          duration={audio.duration}
+          isLight={isLight}
+          onTogglePlayPause={audio.togglePlayPause}
+          onPrevTrack={audio.prevTrack}
+          onNextTrack={audio.nextTrack}
+          onSeekTo={audio.seekTo}
+          onOpenFullPlayer={() => setIsExpanded(true)}
+        />
+
         {/* Transform-free Main Background Layer (keeps Chromium backdrop-filter active 100%) */}
-        <div className="relative flex-1 flex flex-col overflow-hidden bg-[#050507]">
+        <div
+          className={`octav-theme-scope relative flex-1 flex flex-col overflow-hidden bg-[#050507] transition-[padding-top] duration-200 ${
+            showDynamicIsland ? 'pt-11' : ''
+          }`}
+        >
           {/* Dynamic Ambient Color Bleed Canvas behind UI (z-0) */}
           <AmbientCanvas currentTrack={audio.currentTrack} />
 
@@ -355,20 +414,21 @@ export function App() {
           </div>
 
           {/* Separation Layer: Fixed Bottom Ambient Vignette behind floating bars */}
-          <div className="pointer-events-none absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-[#050507] via-[#050507]/85 to-transparent z-30" />
+          <div className="octav-bottom-vignette pointer-events-none absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-[#050507] via-[#050507]/85 to-transparent z-30" />
         </div>
 
         {/* Bottom Floating Liquid Tab Dock */}
         <FloatingTabDock
           activeTab={activeTab}
           interactive={!isExpanded}
+          isLight={isLight}
           onSelectTab={(tab) => {
             setSelectedPlaylist(null);
             setActiveTab(tab);
           }}
         />
 
-        {/* Persistent Smoked Liquid Glass Mini-Player Island */}
+        {/* Persistent Smoked / Frosted Liquid Glass Mini-Player Island */}
         {audio.currentTrack && (
           <MiniPlayerIsland
             currentTrack={audio.currentTrack}
@@ -376,6 +436,7 @@ export function App() {
             isHidden={isExpanded}
             progress={audio.progress}
             isLiked={audio.isLiked}
+            isLight={isLight}
             onTogglePlayPause={audio.togglePlayPause}
             onToggleLike={audio.toggleLike}
             onExpandSheet={() => setIsExpanded(true)}
@@ -436,6 +497,7 @@ export function App() {
             activePlaylistTitle={currentActivePlaylist?.title || "Now Playing"}
             isFollowingArtist={followedManager.isFollowingArtist}
             onToggleFollowArtist={followedManager.toggleFollowArtist}
+            isLight={isLight}
           />
         )}
 
@@ -512,6 +574,12 @@ export function App() {
           onSetCrossfadeDuration={audio.setCrossfadeDuration}
           onOpenEQ={() => setIsAudioEQOpen(true)}
           onOpenRecap={() => setIsRecapModalOpen(true)}
+          themeMode={themeMode}
+          onChangeThemeMode={setThemeMode}
+          dynamicIslandEnabled={dynamicIslandEnabled}
+          onToggleDynamicIsland={handleToggleDynamicIsland}
+          appIconId={appIconId}
+          onChangeAppIcon={handleChangeAppIcon}
           onResetLibrary={() => {
             window.location.reload();
           }}

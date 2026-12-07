@@ -17,8 +17,9 @@ import {
   Volume2,
   Volume1,
   VolumeX,
+  Aperture,
 } from 'lucide-react';
-import { AnimatePresence, motion, useDragControls } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, useMotionValue, useSpring } from 'motion/react';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { SmartArtwork } from './SmartArtwork';
 import { LiquidGlassSlider } from './LiquidGlassSlider';
@@ -69,6 +70,7 @@ export function NowPlayingSheet({
   activePlaylistTitle = 'Now Playing',
   isFollowingArtist,
   onToggleFollowArtist,
+  isLight = false,
 }) {
   const dragControls = useDragControls();
   const sheetScrollRef = useRef(null);
@@ -76,7 +78,54 @@ export function NowPlayingSheet({
   const bodyPullGestureRef = useRef({ tracking: false, startY: 0, startX: 0 });
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubValue, setScrubValue] = useState(0);
+  const [isMotionPhoto, setIsMotionPhoto] = useState(() => {
+    try {
+      const saved = localStorage.getItem('octav_motion_photo');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const rawTiltX = useMotionValue(0);
+  const rawTiltY = useMotionValue(0);
+  const rawPanX = useMotionValue(0);
+  const rawPanY = useMotionValue(0);
+  const tiltX = useSpring(rawTiltX, { stiffness: 180, damping: 22 });
+  const tiltY = useSpring(rawTiltY, { stiffness: 180, damping: 22 });
+  const panX = useSpring(rawPanX, { stiffness: 180, damping: 22 });
+  const panY = useSpring(rawPanY, { stiffness: 180, damping: 22 });
   const isFollowing = isFollowingArtist ? isFollowingArtist(currentTrack?.artist) : false;
+
+  const toggleMotionPhoto = (e) => {
+    e.stopPropagation();
+    setIsMotionPhoto((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('octav_motion_photo', String(next));
+      } catch {}
+      onShowToast?.(next ? 'Motion Photo enabled' : 'Static cover mode');
+      return next;
+    });
+  };
+
+  const handleArtPointerMove = (e) => {
+    if (!isMotionPhoto) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    rawTiltY.set(nx * 5.5);
+    rawTiltX.set(-ny * 5.5);
+    rawPanX.set(-nx * 7);
+    rawPanY.set(-ny * 7);
+  };
+
+  const resetArtTilt = () => {
+    rawTiltX.set(0);
+    rawTiltY.set(0);
+    rawPanX.set(0);
+    rawPanY.set(0);
+  };
 
   const activeOpen = Boolean(isOpen ?? isExpanded);
 
@@ -220,15 +269,23 @@ export function NowPlayingSheet({
               onClose?.();
             }
           }}
-          className="absolute inset-0 z-50 flex flex-col overflow-hidden select-none bg-[#050507] border border-white/[0.1] shadow-[0_-12px_40px_rgba(0,0,0,0.75)] will-change-transform"
+          className={`absolute inset-0 z-50 flex flex-col overflow-hidden select-none octav-theme-scope border shadow-[0_-12px_40px_rgba(0,0,0,0.75)] will-change-transform ${
+            isLight
+              ? 'bg-[#eef2f7] border-black/10 text-[#0f141e]'
+              : 'bg-[#050507] border-white/[0.1] text-white'
+          }`}
         >
           {/* Background Liquid Ambient Color Bleed */}
           <div
-            className="absolute inset-0 pointer-events-none z-0 opacity-65"
+            className={`absolute inset-0 pointer-events-none z-0 ${isLight ? 'opacity-35' : 'opacity-65'}`}
             style={{
-              background: `radial-gradient(circle at 50% 28%, ${
-                currentTrack?.palette?.primary || '#104e38'
-              } 0%, ${currentTrack?.palette?.secondary || '#07241a'} 58%, #050507 100%)`,
+              background: isLight
+                ? `radial-gradient(circle at 50% 26%, ${
+                    currentTrack?.palette?.primary || '#1ed760'
+                  }55 0%, ${currentTrack?.palette?.secondary || '#a7f3d0'}33 56%, #eef2f7 100%)`
+                : `radial-gradient(circle at 50% 28%, ${
+                    currentTrack?.palette?.primary || '#104e38'
+                  } 0%, ${currentTrack?.palette?.secondary || '#07241a'} 58%, #050507 100%)`,
               filter: 'blur(60px)',
             }}
           />
@@ -236,6 +293,7 @@ export function NowPlayingSheet({
           {/* Grab handle & Top Header Bar (Drag Zone for Swipe-to-Dismiss) */}
           <div
             onPointerDown={(e) => dragControls.start(e)}
+            style={{ paddingTop: 'env(safe-area-inset-top)' }}
             className="relative z-10 w-full flex-shrink-0 touch-none cursor-grab active:cursor-grabbing"
           >
             <div
@@ -289,25 +347,92 @@ export function NowPlayingSheet({
             onPointerCancel={handleBodyPointerUp}
             className="relative z-10 flex-1 overflow-y-auto scrollbar-none px-6 pt-1 pb-12 flex flex-col items-center"
           >
-            {/* Cover Art Hero Stage (Proportioned cleanly so Controls stay above the fold) */}
-            <div className="w-full max-w-[min(300px,36dvh)] aspect-square my-2 flex-shrink-0 flex items-center justify-center">
+            {/* Cover Art Hero Stage (60fps Motion Photo mode + Static toggle) */}
+            <div
+              onPointerMove={handleArtPointerMove}
+              onPointerLeave={resetArtTilt}
+              onPointerUp={resetArtTilt}
+              className="relative w-full max-w-[min(300px,36dvh)] aspect-square my-2 flex-shrink-0 flex items-center justify-center"
+              style={{ perspective: 900 }}
+            >
+              {/* Soft Living Ambient Halo behind card when Motion Photo is active */}
+              {isMotionPhoto && currentTrack?.cover && (
+                <motion.div
+                  aria-hidden="true"
+                  animate={
+                    isPlaying
+                      ? { scale: [1.02, 1.09, 1.02], opacity: [0.35, 0.55, 0.35] }
+                      : { scale: 0.96, opacity: 0.25 }
+                  }
+                  transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
+                  className="absolute inset-2 rounded-[26px] overflow-hidden blur-2xl pointer-events-none"
+                >
+                  <img
+                    src={currentTrack.cover}
+                    alt=""
+                    className="w-full h-full object-cover saturate-150"
+                  />
+                </motion.div>
+              )}
+
               <motion.div
                 animate={{ scale: isPlaying ? 1 : 0.92 }}
                 transition={SHEET_SPRING}
-                className="relative w-full h-full rounded-[18px] overflow-hidden border border-white/[0.14]"
                 style={{
+                  rotateX: isMotionPhoto ? tiltX : 0,
+                  rotateY: isMotionPhoto ? tiltY : 0,
+                  transformStyle: 'preserve-3d',
                   boxShadow: isPlaying
-                    ? 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.42), 0 24px 48px rgba(0, 0, 0, 0.85)'
+                    ? isLight
+                      ? 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.75), 0 22px 46px rgba(15, 20, 35, 0.25)'
+                      : 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.42), 0 24px 48px rgba(0, 0, 0, 0.85)'
+                    : isLight
+                    ? 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.65), 0 12px 26px rgba(15, 20, 35, 0.16)'
                     : 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.28), 0 14px 30px rgba(0, 0, 0, 0.75)',
                 }}
+                className="relative w-full h-full rounded-[20px] overflow-hidden border border-white/[0.16] will-change-transform"
               >
-                <SmartArtwork
-                  src={currentTrack?.cover}
-                  title={currentTrack?.title}
-                  artist={currentTrack?.artist}
-                  className="w-full h-full object-cover"
-                  alt={currentTrack?.title}
-                />
+                {/* Parallax Kinetic Artwork Layer */}
+                <motion.div
+                  style={{
+                    x: isMotionPhoto ? panX : 0,
+                    y: isMotionPhoto ? panY : 0,
+                  }}
+                  animate={
+                    isMotionPhoto && isPlaying
+                      ? { scale: [1.04, 1.09, 1.04] }
+                      : { scale: isMotionPhoto ? 1.03 : 1 }
+                  }
+                  transition={
+                    isMotionPhoto && isPlaying
+                      ? { duration: 7.5, repeat: Infinity, ease: 'easeInOut' }
+                      : SHEET_SPRING
+                  }
+                  className="w-full h-full will-change-transform"
+                >
+                  <SmartArtwork
+                    src={currentTrack?.cover}
+                    title={currentTrack?.title}
+                    artist={currentTrack?.artist}
+                    className="w-full h-full object-cover"
+                    alt={currentTrack?.title}
+                  />
+                </motion.div>
+
+                {/* Moving Ambient Specular Light Sweep (Motion Photo) */}
+                {isMotionPhoto && isPlaying && (
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{ x: ['-120%', '140%'] }}
+                    transition={{ duration: 6.5, repeat: Infinity, repeatDelay: 2.5, ease: 'easeInOut' }}
+                    className="absolute inset-y-0 w-1/2 pointer-events-none"
+                    style={{
+                      background:
+                        'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.16) 50%, transparent 100%)',
+                    }}
+                  />
+                )}
+
                 <div
                   className="absolute inset-0 pointer-events-none"
                   style={{
@@ -315,6 +440,19 @@ export function NowPlayingSheet({
                       'linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, transparent 60%)',
                   }}
                 />
+
+                {/* Motion Photo / Static Quick Toggle Pill */}
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={toggleMotionPhoto}
+                  className="octav-on-media absolute bottom-2.5 right-2.5 z-20 px-2.5 py-1 rounded-full bg-black/60 hover:bg-black/75 backdrop-blur-md border border-white/25 text-white text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all cursor-pointer shadow-md"
+                  title={isMotionPhoto ? 'Switch to static cover' : 'Enable Motion Photo'}
+                  aria-label={isMotionPhoto ? 'Disable Motion Photo' : 'Enable Motion Photo'}
+                >
+                  <Aperture className={`w-3 h-3 ${isMotionPhoto ? 'text-[#1ed760]' : 'text-white/75'}`} />
+                  <span>{isMotionPhoto ? 'Motion' : 'Static'}</span>
+                </button>
               </motion.div>
             </div>
 
@@ -365,7 +503,7 @@ export function NowPlayingSheet({
                     max={Math.max(1, duration)}
                     step={0.1}
                     value={displayTime}
-                    fillColor="white"
+                    fillColor={isLight ? 'emerald' : 'white'}
                     markers={loopMarkers}
                     onChange={(val) => {
                       setIsScrubbing(true);
@@ -493,7 +631,7 @@ export function NowPlayingSheet({
                 max={1}
                 step={0.01}
                 value={isMuted ? 0 : volume}
-                fillColor="white"
+                fillColor={isLight ? 'emerald' : 'white'}
                 onChange={(val) => onChangeVolume?.(val)}
                 ariaLabel="Volume"
                 className="flex-1"
@@ -619,8 +757,8 @@ export function NowPlayingSheet({
                 artist={currentTrack?.artist}
                 className="w-full h-full object-cover filter brightness-75 group-hover:scale-105 transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-transparent to-transparent" />
-              <span className="absolute top-3 left-3 text-[11px] font-extrabold uppercase tracking-wider text-white">
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/25" />
+              <span className="octav-on-media absolute top-3 left-3 text-[11px] font-extrabold uppercase tracking-wider text-white">
                 About the artist
               </span>
             </div>

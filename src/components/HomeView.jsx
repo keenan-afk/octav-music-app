@@ -378,7 +378,7 @@ export function HomeView({
           <div className="px-4 pt-2 pb-1">
             <div
               onClick={onOpenRecap}
-              className="relative overflow-hidden rounded-3xl p-4.5 cursor-pointer border border-[#1ed760]/40 hover:border-[#1ed760] active:scale-[0.99] transition-all shadow-[0_16px_40px_rgba(0,0,0,0.6)] group bg-[#090b10]"
+              className="octav-on-media relative overflow-hidden rounded-3xl p-4.5 cursor-pointer border border-[#1ed760]/40 hover:border-[#1ed760] active:scale-[0.99] transition-all shadow-[0_16px_40px_rgba(0,0,0,0.6)] group bg-[#090b10]"
               style={{
                 background: 'linear-gradient(135deg, #0e1612 0%, #090a10 60%, #130e1c 100%)',
               }}

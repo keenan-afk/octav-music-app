@@ -113,7 +113,7 @@ export function AuthModal({ onShowToast }) {
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 14 }}
             transition={SHEET_SPRING}
-            className="relative w-full max-w-[390px] rounded-[36px] p-6 text-white z-10 flex flex-col gap-4 liquid-glass-dock lg-rim overflow-hidden"
+            className="octav-theme-scope relative w-full max-w-[390px] rounded-[36px] p-6 text-white z-10 flex flex-col gap-4 liquid-glass-dock lg-rim overflow-hidden"
           >
               {/* Close button & Brand Header */}
               <div className="flex items-center justify-between">

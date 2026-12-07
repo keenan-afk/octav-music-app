@@ -63,7 +63,7 @@ export function CreatePlaylistModal({ isOpen, onClose, onCreate }) {
             className="relative z-10 w-full max-w-[360px]"
           >
             <LiquidSurface
-              className="rounded-[28px] p-6 overflow-hidden"
+              className="octav-theme-scope rounded-[28px] p-6 overflow-hidden"
             >
               {/* Header */}
               <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/[0.08]">

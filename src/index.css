@@ -1,22 +1,47 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
+  :root,
+  [data-theme="dark"] {
     --bg-canvas: #050507;
+    --bg-outer: #020204;
+    --surface-primary: #050507;
+    --surface-elevated: rgba(24, 24, 30, 0.86);
+    --text-primary: #f8fafc;
+    --text-secondary: rgba(248, 250, 252, 0.72);
+    --text-muted: rgba(248, 250, 252, 0.56);
     --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg-canvas: #f2f4f8;
+    --bg-outer: #e4e8f0;
+    --surface-primary: #f4f6fa;
+    --surface-elevated: rgba(255, 255, 255, 0.82);
+    --text-primary: #0f141e;
+    --text-secondary: rgba(15, 20, 30, 0.74);
+    --text-muted: rgba(15, 20, 30, 0.58);
   }
 
   * {
     box-sizing: border-box;
     letter-spacing: -0.02em;
     user-select: none;
+    -webkit-user-select: none;
     -webkit-user-drag: none;
     -webkit-tap-highlight-color: transparent;
   }
 
+  input,
+  textarea,
+  [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   html, body {
     background-color: var(--bg-canvas);
-    color: #f3f4f6;
+    color: var(--text-primary);
     font-family: var(--font-sans);
     overflow: hidden;
     margin: 0;
@@ -24,6 +49,7 @@
     width: 100%;
     height: 100%;
     height: 100dvh;
+    overscroll-behavior: none;
   }
 
   #root {
@@ -34,6 +60,13 @@
     align-items: center;
     justify-content: center;
   }
+}
+
+/* Native smooth momentum scrolling on mobile / Capacitor WebView */
+.overflow-y-auto,
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }
 
 /* Hide native scrollbars while preserving scroll functionality */
@@ -326,4 +359,205 @@
 .eq-bar {
   transform-origin: bottom;
   will-change: transform;
+}
+
+/* ============================================================================
+   LIGHT MODE — High-Contrast Apple Liquid Glass Material Tuning
+   Deep charcoal ink (#0F141E) on crisp frosted glass with sharp specular rims.
+   Artwork photo scrim overlays (.octav-on-media) stay bright white on media.
+   ============================================================================ */
+[data-theme="light"] .octav-outer-canvas {
+  background-color: #e4e8f0 !important;
+  color: #0f141e !important;
+}
+
+[data-theme="light"] .octav-mobile-shell {
+  background-color: #f4f6fa !important;
+  color: #0f141e !important;
+}
+
+@media (min-width: 640px) {
+  [data-theme="light"] .octav-mobile-shell {
+    border-color: #d6dce6 !important;
+    box-shadow: 0 30px 90px rgba(15, 20, 35, 0.18) !important;
+  }
+}
+
+[data-theme="light"] .octav-theme-scope {
+  background-color: #f4f6fa !important;
+  color: #0f141e !important;
+}
+
+[data-theme="light"] .octav-bottom-vignette {
+  background: linear-gradient(
+    to top,
+    rgba(244, 246, 250, 0.96) 0%,
+    rgba(244, 246, 250, 0.78) 55%,
+    transparent 100%
+  ) !important;
+}
+
+/* High-contrast charcoal typography inside Light theme surfaces */
+[data-theme="light"] .octav-theme-scope .text-white,
+[data-theme="light"] .octav-theme-scope .text-\[\#FFFFFF\] {
+  color: #0f141e !important;
+}
+[data-theme="light"] .octav-theme-scope .text-white\/95,
+[data-theme="light"] .octav-theme-scope .text-white\/90,
+[data-theme="light"] .octav-theme-scope .text-white\/85,
+[data-theme="light"] .octav-theme-scope .text-white\/80 {
+  color: rgba(15, 20, 30, 0.88) !important;
+}
+[data-theme="light"] .octav-theme-scope .text-white\/75,
+[data-theme="light"] .octav-theme-scope .text-white\/70,
+[data-theme="light"] .octav-theme-scope .text-white\/65,
+[data-theme="light"] .octav-theme-scope .text-white\/60 {
+  color: rgba(15, 20, 30, 0.72) !important;
+}
+[data-theme="light"] .octav-theme-scope .text-white\/55,
+[data-theme="light"] .octav-theme-scope .text-white\/50,
+[data-theme="light"] .octav-theme-scope .text-white\/45,
+[data-theme="light"] .octav-theme-scope .text-white\/40,
+[data-theme="light"] .octav-theme-scope .text-white\/30 {
+  color: rgba(15, 20, 30, 0.56) !important;
+}
+[data-theme="light"] .octav-theme-scope .placeholder-white\/40::placeholder,
+[data-theme="light"] .octav-theme-scope .placeholder-white\/30::placeholder {
+  color: rgba(15, 20, 30, 0.48) !important;
+}
+
+/* Keep crisp white text ONLY over dark artwork scrims & dark photo overlays */
+[data-theme="light"] .octav-on-media,
+[data-theme="light"] .octav-on-media *,
+[data-theme="light"] .octav-on-media .text-white,
+[data-theme="light"] .octav-on-media .text-white\/80,
+[data-theme="light"] .octav-on-media .text-white\/70 {
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .octav-on-media .text-black {
+  color: #050507 !important;
+}
+
+/* Frosted bright glass containers in Light Mode */
+[data-theme="light"] .octav-theme-scope .bg-\[\#050507\],
+[data-theme="light"] .octav-theme-scope .bg-\[\#050507\]\/40,
+[data-theme="light"] .octav-theme-scope .bg-\[\#050507\]\/60,
+[data-theme="light"] .octav-theme-scope .bg-\[\#050507\]\/75,
+[data-theme="light"] .octav-theme-scope .bg-\[\#090b10\],
+[data-theme="light"] .octav-theme-scope .bg-neutral-900 {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+}
+
+[data-theme="light"] .octav-theme-scope .bg-white\/\[0\.03\],
+[data-theme="light"] .octav-theme-scope .bg-white\/\[0\.04\],
+[data-theme="light"] .octav-theme-scope .bg-white\/\[0\.05\],
+[data-theme="light"] .octav-theme-scope .bg-white\/\[0\.06\],
+[data-theme="light"] .octav-theme-scope .bg-white\/\[0\.07\],
+[data-theme="light"] .octav-theme-scope .bg-white\/\[0\.08\],
+[data-theme="light"] .octav-theme-scope .bg-white\/5,
+[data-theme="light"] .octav-theme-scope .bg-white\/10 {
+  background-color: rgba(15, 20, 30, 0.055) !important;
+}
+
+[data-theme="light"] .octav-theme-scope .border-white\/\[0\.04\],
+[data-theme="light"] .octav-theme-scope .border-white\/\[0\.06\],
+[data-theme="light"] .octav-theme-scope .border-white\/\[0\.08\],
+[data-theme="light"] .octav-theme-scope .border-white\/\[0\.1\],
+[data-theme="light"] .octav-theme-scope .border-white\/\[0\.12\],
+[data-theme="light"] .octav-theme-scope .border-white\/\[0\.14\],
+[data-theme="light"] .octav-theme-scope .border-white\/10,
+[data-theme="light"] .octav-theme-scope .border-white\/15 {
+  border-color: rgba(15, 20, 30, 0.11) !important;
+}
+
+[data-theme="light"] .liquid-glass-dock {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(241, 244, 249, 0.78) 55%,
+    rgba(255, 255, 255, 0.88) 100%
+  ) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(15, 20, 30, 0.08),
+    0 16px 40px rgba(15, 20, 35, 0.14) !important;
+}
+
+[data-theme="light"] .liquid-glass-pill,
+[data-theme="light"] .lg-glass-pill,
+[data-theme="light"] .lg-glass-btn {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(237, 241, 248, 0.78) 60%,
+    rgba(255, 255, 255, 0.92) 100%
+  ) !important;
+  color: #0f141e !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(15, 20, 30, 0.08),
+    0 4px 14px rgba(15, 20, 35, 0.09) !important;
+}
+
+[data-theme="light"] .liquid-glass-active-track {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(240, 245, 252, 0.78) 60%,
+    rgba(255, 255, 255, 0.88) 100%
+  ) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(15, 20, 30, 0.08),
+    0 10px 28px rgba(15, 20, 35, 0.14) !important;
+}
+
+[data-theme="light"] .octav-slider-track {
+  background-color: rgba(15, 20, 30, 0.14) !important;
+  box-shadow:
+    inset 0 1px 1.5px rgba(15, 20, 30, 0.16),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.7) !important;
+}
+
+[data-theme="light"] .liquid-glass-hero-card {
+  background: linear-gradient(145deg, rgba(16, 18, 26, 0.84) 0%, rgba(10, 12, 18, 0.90) 100%) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+    0 16px 36px rgba(15, 20, 35, 0.22) !important;
+}
+
+[data-theme="light"] .octav-theme-scope .bg-white.text-black {
+  background-color: #0f141e !important;
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .octav-theme-scope .text-\[\#1ed760\] {
+  color: #0c9e44 !important;
+}
+
+[data-theme="light"] .octav-theme-scope *:not(.octav-on-media):not(.octav-on-media *) {
+  text-shadow: none !important;
+}
+
+[data-theme="light"] .octav-theme-scope .octav-slider-track {
+  background-color: rgba(15, 20, 30, 0.14) !important;
+  box-shadow: inset 0 1px 1.5px rgba(15, 20, 30, 0.16), inset 0 -0.5px 0 rgba(255, 255, 255, 0.8) !important;
+}
+
+[data-theme="light"] .liquid-glass-hero-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(241, 246, 252, 0.78) 100%
+  ) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(15, 20, 30, 0.08),
+    0 14px 36px rgba(15, 20, 35, 0.14) !important;
+}
+
+[data-theme="light"] .octav-top-sticky {
+  background-color: rgba(244, 246, 250, 0.76) !important;
+  border-color: rgba(15, 20, 30, 0.08) !important;
 }

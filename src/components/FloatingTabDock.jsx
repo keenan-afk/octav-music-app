@@ -19,7 +19,7 @@ const DRAG_THRESHOLD_PX = 5;
  * - Hold or scrub horizontally to slide the clear refractive lens left/right across tabs,
  *   morphing cleanly with clear glass specular highlights (DROPLET_SPRING).
  */
-export function FloatingTabDock({ activeTab, onSelectTab, interactive = true }) {
+export function FloatingTabDock({ activeTab, onSelectTab, interactive = true, isLight = false }) {
   const trackRef = useRef(null);
   const holdTimerRef = useRef(null);
   const pointerStateRef = useRef({
@@ -218,10 +218,15 @@ export function FloatingTabDock({ activeTab, onSelectTab, interactive = true }) 
     >
       <nav
         aria-label="Primary Navigation"
-        className="bg-[#0E0E13]/88 backdrop-blur-2xl rounded-full p-1.5 h-16"
+        className={`backdrop-blur-2xl rounded-full p-1.5 h-16 ${
+          isLight ? 'bg-white/85' : 'bg-[#0E0E13]/88'
+        }`}
         style={{
           WebkitBackdropFilter: 'blur(40px)',
-          boxShadow: 'inset 0 1px 0.5px rgba(255,255,255,0.28), 0 14px 40px rgba(0,0,0,0.55)',
+          boxShadow: isLight
+            ? 'inset 0 1.5px 1px rgba(255,255,255,1), inset 0 -1px 0.8px rgba(15,20,30,0.08), 0 14px 36px rgba(15,20,35,0.14)'
+            : 'inset 0 1px 0.5px rgba(255,255,255,0.28), 0 14px 40px rgba(0,0,0,0.55)',
+          border: isLight ? '1px solid rgba(15,20,30,0.08)' : undefined,
         }}
       >
         <div
@@ -247,7 +252,9 @@ export function FloatingTabDock({ activeTab, onSelectTab, interactive = true }) 
               WebkitBackdropFilter: isScrubbing
                 ? 'blur(26px) saturate(220%) brightness(1.16)'
                 : 'blur(24px) saturate(205%) brightness(1.08)',
-              boxShadow: isScrubbing
+              boxShadow: isLight
+                ? 'inset 0 1.5px 1px rgba(255,255,255,1), inset 0 -1px 1px rgba(15,20,30,0.06), 0 4px 12px rgba(15,20,35,0.08)'
+                : isScrubbing
                 ? 'inset 0 1.5px 1px rgba(255,255,255,0.85), inset 0 -1.5px 1.5px rgba(255,255,255,0.34), inset 1.5px 0 1px rgba(255,255,255,0.28), 0 10px 28px rgba(0,0,0,0.48)'
                 : 'inset 0 1.5px 1px rgba(255,255,255,0.65), inset 0 -1px 1.2px rgba(255,255,255,0.18), inset 1px 0 0.5px rgba(255,255,255,0.18), 0 6px 20px rgba(0,0,0,0.36)',
             }}
@@ -257,7 +264,13 @@ export function FloatingTabDock({ activeTab, onSelectTab, interactive = true }) 
             }}
             transition={DROPLET_SPRING}
             className={`absolute top-0 bottom-0 left-0 rounded-full pointer-events-none z-10 overflow-hidden ${
-              isScrubbing ? 'bg-white/[0.20]' : 'bg-white/[0.15]'
+              isLight
+                ? isScrubbing
+                  ? 'bg-[#0f141e]/[0.12]'
+                  : 'bg-[#0f141e]/[0.08]'
+                : isScrubbing
+                ? 'bg-white/[0.20]'
+                : 'bg-white/[0.15]'
             }`}
           >
             {/* Internal Liquid Glass Top Specular Crescent */}
@@ -290,13 +303,25 @@ export function FloatingTabDock({ activeTab, onSelectTab, interactive = true }) 
               >
                 <Icon
                   className={`w-5 h-5 transition-colors duration-150 ${
-                    isActive ? 'text-white' : 'text-white/55 hover:text-white/85'
+                    isLight
+                      ? isActive
+                        ? 'text-[#0f141e]'
+                        : 'text-[#0f141e]/55 hover:text-[#0f141e]/85'
+                      : isActive
+                      ? 'text-white'
+                      : 'text-white/55 hover:text-white/85'
                   }`}
                   strokeWidth={isActive ? 2.4 : 1.8}
                 />
                 <span
                   className={`text-[10px] font-bold tracking-tight transition-colors duration-150 ${
-                    isActive ? 'text-white' : 'text-white/55'
+                    isLight
+                      ? isActive
+                        ? 'text-[#0f141e]'
+                        : 'text-[#0f141e]/60'
+                      : isActive
+                      ? 'text-white'
+                      : 'text-white/55'
                   }`}
                 >
                   {tab.label}

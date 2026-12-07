@@ -124,12 +124,12 @@ export function ArtistProfileSheet({
               onClose?.();
             }
           }}
-          className="absolute inset-0 z-[60] flex flex-col bg-[#050507] text-white select-none overflow-hidden"
+          className="octav-theme-scope absolute inset-0 z-[60] flex flex-col bg-[#050507] text-white select-none overflow-hidden"
         >
           {/* Scrollable Container */}
           <div className="relative w-full h-full overflow-y-auto scrollbar-none pb-36">
             {/* Large Immersive Hero Banner */}
-            <div className="relative w-full h-[360px] flex flex-col justify-between p-6 overflow-hidden">
+            <div className="octav-on-media relative w-full h-[360px] flex flex-col justify-between p-6 overflow-hidden">
               {/* Background Artwork with Gradient Fade */}
               <div className="absolute inset-0 z-0">
                 <SmartArtwork
@@ -140,8 +140,8 @@ export function ArtistProfileSheet({
                   className="w-full h-full object-cover filter brightness-[0.65] saturate-[1.2]"
                 />
                 {/* Ambient Multi-Stop Gradient Overlays */}
-                <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-[#050507]" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/40 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/80" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
               </div>
 
               {/* Top Navigation Bar (Swipe-to-Dismiss Drag Handle) */}

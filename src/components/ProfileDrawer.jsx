@@ -15,6 +15,11 @@ import {
   LogOut,
   LogIn,
   Camera,
+  Sun,
+  Moon,
+  Monitor,
+  MessageSquareQuote,
+  AppWindow,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { SmartArtwork } from './SmartArtwork';
@@ -22,8 +27,10 @@ import { OctavLogo } from './OctavLogo';
 import { AvatarUploadModal } from './AvatarUploadModal';
 import { StatsModal } from './StatsModal';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import { LiquidToggle } from './LiquidControls';
 import { SHEET_SPRING } from '../utils/motionConfig';
 import { useAuth } from '../context/useAuth';
+import { APP_ICON_VARIANTS } from '../services/appIconService';
 
 const STORAGE_KEY_USER_NAME = 'octav_user_name';
 const STORAGE_KEY_AUDIO_QUALITY = 'octav_audio_quality';
@@ -43,6 +50,12 @@ export function ProfileDrawer({
   onSetCrossfadeDuration,
   onOpenEQ,
   onOpenRecap,
+  themeMode = 'dark',
+  onChangeThemeMode,
+  dynamicIslandEnabled = true,
+  onToggleDynamicIsland,
+  appIconId = 'obsidian',
+  onChangeAppIcon,
 }) {
   const { user, isAuthenticated, signOut, openAuthModal, updateProfile, effectiveAvatar } = useAuth();
 
@@ -174,13 +187,13 @@ export function ProfileDrawer({
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={SHEET_SPRING}
-            className="relative z-10 w-[84%] max-w-[330px] h-full flex flex-col overflow-hidden liquid-glass-dock border-r border-white/[0.12]"
+            className="octav-theme-scope relative z-10 w-[84%] max-w-[330px] h-full flex flex-col overflow-hidden liquid-glass-dock border-r border-white/[0.12]"
           >
             {/* Top Drawer Header with User Avatar & Brand */}
-            <div className="p-5 pb-4 border-b border-white/[0.08]">
+            <div className="p-5 pb-4 border-b border-white/[0.08]" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}>
               {/* Top Brand & Close Bar */}
               <div className="flex items-center justify-between mb-4">
-                <OctavLogo size={18} showWordmark={true} />
+                <OctavLogo size={20} variantId={appIconId} badge={true} showWordmark={true} />
                 <LiquidGlassButton
                   variant="glass"
                   onClick={onClose}
@@ -431,6 +444,123 @@ export function ProfileDrawer({
                 </div>
               </div>
 
+              {/* Appearance Theme Mode (Dark / Light / System) */}
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-white/[0.08] flex items-center justify-center text-white/80">
+                    {themeMode === 'light' ? (
+                      <Sun className="w-3.5 h-3.5 text-amber-400" />
+                    ) : themeMode === 'system' ? (
+                      <Monitor className="w-3.5 h-3.5 text-[#1ed760]" />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5" />
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold text-white block">Theme</span>
+                    <span className="text-[10px] text-white/50">Dark, Light or System appearance</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                  {[
+                    { id: 'dark', label: 'Dark', Icon: Moon },
+                    { id: 'light', label: 'Light', Icon: Sun },
+                    { id: 'system', label: 'System', Icon: Monitor },
+                  ].map((opt) => {
+                    const active = themeMode === opt.id;
+                    const ModeIcon = opt.Icon;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          onChangeThemeMode?.(opt.id);
+                          onShowToast?.(`Theme: ${opt.label}`);
+                        }}
+                        className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1ed760] text-black border-[#1ed760]'
+                            : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10'
+                        }`}
+                      >
+                        <ModeIcon className="w-3 h-3" />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Dynamic Island Live Lyrics Toggle */}
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.08] flex items-center justify-center text-white/80 flex-shrink-0">
+                    <MessageSquareQuote className="w-4 h-4 text-[#1ed760]" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-white block truncate">
+                      Dynamic Island Lyrics
+                    </span>
+                    <span className="text-[10px] text-white/50 block truncate">
+                      Floating live synced lyrics pill
+                    </span>
+                  </div>
+                </div>
+                <LiquidToggle
+                  checked={dynamicIslandEnabled}
+                  onChange={(next) => {
+                    onToggleDynamicIsland?.(next);
+                    onShowToast?.(
+                      next ? 'Dynamic Island Lyrics enabled' : 'Dynamic Island Lyrics hidden'
+                    );
+                  }}
+                  ariaLabel="Toggle Dynamic Island Lyrics"
+                />
+              </div>
+
+              {/* App Icon Switcher (PWA + Capacitor APK Ready) */}
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-white/[0.08] flex items-center justify-center text-white/80">
+                      <AppWindow className="w-3.5 h-3.5 text-[#1ed760]" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-white block">App Icon</span>
+                      <span className="text-[10px] text-white/50">Home & PWA icon style</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                  {APP_ICON_VARIANTS.map((variant) => {
+                    const selected = appIconId === variant.id;
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        onClick={() => {
+                          onChangeAppIcon?.(variant.id);
+                          onShowToast?.(`App Icon: ${variant.name}`);
+                        }}
+                        className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-[#1ed760]/15 border-[#1ed760]'
+                            : 'bg-white/5 border-white/10 hover:bg-white/10'
+                        }`}
+                        title={`${variant.name} (${variant.subtitle})`}
+                      >
+                        <OctavLogo size={28} variantId={variant.id} badge={true} />
+                        <span className="text-[9px] font-bold text-white/85 truncate max-w-full">
+                          {variant.name.split(' ')[0]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Unified Audio & Equalizer */}
               <button
                 onClick={() => {
@@ -606,7 +736,7 @@ export function ProfileDrawer({
 
           {/* Subtle Octav Brand Mark & Copyright by Keenan */}
           <div className="pt-4 pb-2 mt-auto border-t border-white/[0.06] flex flex-col items-center justify-center gap-1.5 opacity-60 hover:opacity-90 transition-opacity">
-            <OctavLogo size={16} showWordmark={true} />
+            <OctavLogo size={18} variantId={appIconId} badge={true} showWordmark={true} />
             <p className="text-[10px] font-semibold text-white/50 tracking-wider">
               Copyright © 2026 Octav • Designed & Engineered by Keenan
             </p>

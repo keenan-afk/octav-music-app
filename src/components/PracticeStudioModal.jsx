@@ -402,7 +402,7 @@ export function PracticeStudioModal({
                 onClose?.();
               }
             }}
-            className="relative w-full max-w-[430px] max-h-[88vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 liquid-glass-dock lg-rim flex flex-col gap-4"
+            className="octav-theme-scope relative w-full max-w-[430px] max-h-[88vh] overflow-y-auto scrollbar-none rounded-t-[36px] p-6 text-white z-10 liquid-glass-dock lg-rim flex flex-col gap-4"
           >
             {/* Grab Handle & Header (Drag Trigger) */}
             <div

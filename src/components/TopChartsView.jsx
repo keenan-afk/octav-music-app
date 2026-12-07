@@ -80,7 +80,7 @@ export function TopChartsView({
   return (
     <div className="w-full h-full overflow-y-auto scrollbar-none pb-44 select-none">
       {/* Sticky Header with Title & Segmented Switcher */}
-      <div className="sticky top-0 z-30 pt-3 pb-2 px-4 backdrop-blur-md bg-[#050507]/60 border-b border-white/[0.04]">
+      <div className="octav-top-sticky sticky top-0 z-30 pt-3 pb-2 px-4 backdrop-blur-md bg-[#050507]/60 border-b border-white/[0.04]">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-[#1ed760]" />
@@ -150,7 +150,7 @@ export function TopChartsView({
                 }}
                 whileTap={{ scale: 0.98 }}
                 transition={ACTIVE_CARD_SPRING}
-                className="liquid-glass-hero-card relative w-full rounded-3xl p-5 cursor-pointer group"
+                className="liquid-glass-hero-card octav-on-media relative w-full rounded-3xl p-5 cursor-pointer group"
               >
                 {/* Full-Bleed Blurred Album Cover Backlight */}
                 <LiquidAmbientBacklight cover={topTrack.cover} variant="hero" />
@@ -169,7 +169,7 @@ export function TopChartsView({
                         <ActiveEqualizerOverlay isPlaying={isPlaying} />
                       )}
                     </div>
-                    <div className="absolute -top-2 -left-2 z-20 w-7 h-7 rounded-full bg-[#1ed760] text-black font-black text-xs flex items-center justify-center shadow-[0_6px_14px_rgba(0,0,0,0.55)] border border-white/60">
+                    <div className="octav-on-media absolute -top-2 -left-2 z-20 w-7 h-7 rounded-full bg-[#1ed760] text-black font-black text-xs flex items-center justify-center shadow-[0_6px_14px_rgba(0,0,0,0.55)] border border-white/60">
                       #1
                     </div>
                   </div>

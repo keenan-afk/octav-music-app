@@ -160,7 +160,7 @@ export function ActionSheet({
               }
             }}
           >
-            <LiquidSurface className="w-full rounded-t-[32px] p-5 pb-8 max-h-[85vh] overflow-y-auto scrollbar-none">
+            <LiquidSurface className="octav-theme-scope w-full rounded-t-[32px] p-5 pb-8 max-h-[85vh] overflow-y-auto scrollbar-none">
               {/* Pull-down pill (Drag to dismiss) */}
               <div
                 onPointerDown={(e) => dragControls.start(e)}

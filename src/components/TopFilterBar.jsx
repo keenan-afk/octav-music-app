@@ -31,7 +31,7 @@ export function TopFilterBar({
   const avatarSrc = user?.avatar || effectiveAvatar || (typeof localStorage !== 'undefined' && localStorage.getItem('octav_guest_avatar')) || '';
 
   return (
-    <div className="sticky top-0 z-30 pt-3 pb-2 px-4 flex items-center justify-between pointer-events-auto backdrop-blur-md bg-[#050507]/40 border-b border-white/[0.04]">
+    <div className="octav-top-sticky sticky top-0 z-30 pt-3 pb-2 px-4 flex items-center justify-between pointer-events-auto backdrop-blur-md bg-[#050507]/40 border-b border-white/[0.04]">
       {/* Left: User Avatar & Filter Capsules */}
       <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0.5 min-w-0 flex-1 pr-2">
         {/* User Profile Avatar with Presence Ring */}

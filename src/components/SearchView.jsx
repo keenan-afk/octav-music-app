@@ -146,7 +146,7 @@ export function SearchView({
       </div>
 
       {/* Sticky Liquid Glass Search Input */}
-      <div className="sticky top-0 z-20 pb-3 bg-[#050507]/40 backdrop-blur-md -mx-4 px-4 pt-1">
+      <div className="octav-top-sticky sticky top-0 z-20 pb-3 bg-[#050507]/40 backdrop-blur-md -mx-4 px-4 pt-1">
         <LiquidSurface
           rounded="rounded-2xl"
           className="w-full h-12"

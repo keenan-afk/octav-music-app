@@ -52,6 +52,13 @@ const {
   removePlaylistOffline,
 } = await import('../src/services/offlineCache.js');
 
+const {
+  APP_ICON_VARIANTS,
+  getAppIconVariant,
+  getStoredAppIcon,
+  setStoredAppIcon,
+} = await import('../src/services/appIconService.js');
+
 const { decryptDesEcb } = await import('../api/_des.js');
 const { resolveYtMusicSong } = await import('../api/ytmusic-resolve.js');
 
@@ -1037,4 +1044,20 @@ test('offlineCache downloadPlaylistOffline handles mixed direct streams and YouT
 
   await removePlaylistOffline('pl-mix-1');
   assert.equal(getDownloadedPlaylists().length, 0);
+});
+
+test('appIconService provides 4 Capacitor-ready variants and persists selection safely', () => {
+  localStorage.clear();
+  assert.equal(APP_ICON_VARIANTS.length, 4);
+  assert.equal(getStoredAppIcon(), 'obsidian');
+
+  for (const variant of APP_ICON_VARIANTS) {
+    assert.ok(variant.iconPath.startsWith('/icons/octav-'));
+    assert.ok(variant.androidAliasName.startsWith('.MainActivity'));
+  }
+
+  const chosen = setStoredAppIcon('emerald');
+  assert.equal(chosen.id, 'emerald');
+  assert.equal(getStoredAppIcon(), 'emerald');
+  assert.equal(getAppIconVariant('nonexistent-id').id, 'obsidian');
 });

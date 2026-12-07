@@ -217,7 +217,7 @@ export function PlaylistDetailView({
   return (
     <div className="relative w-full h-full overflow-y-auto scrollbar-none pb-44 text-white">
       {/* Sticky Liquid Top Navigation Bar */}
-      <div className="sticky top-0 z-30 px-3 py-2.5 flex items-center justify-between backdrop-blur-xl bg-[#050507]/75 border-b border-white/[0.04]">
+      <div className="octav-top-sticky sticky top-0 z-30 px-3 py-2.5 flex items-center justify-between backdrop-blur-xl bg-[#050507]/75 border-b border-white/[0.04]">
         <button
           onClick={onBack}
           className="w-9 h-9 rounded-full flex items-center justify-center bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.08] text-white active:scale-90 transition-all shadow-md cursor-pointer"

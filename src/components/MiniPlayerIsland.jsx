@@ -21,6 +21,7 @@ export function MiniPlayerIsland({
   onToggleLike,
   onExpandSheet,
   onOpenQueue,
+  isLight = false,
 }) {
   const [heartBump, setHeartBump] = useState(0);
   const dragMovedRef = useRef(false);
@@ -88,17 +89,29 @@ export function MiniPlayerIsland({
         onClick={handleMetadataClick}
         className="relative h-14 cursor-pointer active:scale-[0.99] transition-transform duration-150"
       >
-        {/* Solid Smoked Liquid Glass Container Shell (zero bleed-through) */}
+        {/* Solid Smoked / Frosted Liquid Glass Container Shell (zero bleed-through) */}
         <div
           className="absolute inset-0 overflow-hidden rounded-[22px] pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(24, 24, 30, 0.84) 0%, rgba(12, 12, 16, 0.90) 100%)',
-            backdropFilter: 'blur(28px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(28px) saturate(180%)',
-            boxShadow:
-              'inset 0 1px 0.5px rgba(255,255,255,0.38), inset 0 -1px 0.5px rgba(255,255,255,0.08), 0 12px 32px rgba(0,0,0,0.65)',
-          }}
+          style={
+            isLight
+              ? {
+                  background:
+                    'linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(242, 245, 251, 0.86) 100%)',
+                  backdropFilter: 'blur(28px) saturate(180%)',
+                  WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+                  boxShadow:
+                    'inset 0 1.5px 1px rgba(255,255,255,1), inset 0 -1px 0.8px rgba(15,20,30,0.08), 0 12px 30px rgba(15,20,35,0.16)',
+                  border: '1px solid rgba(15,20,30,0.08)',
+                }
+              : {
+                  background:
+                    'linear-gradient(135deg, rgba(24, 24, 30, 0.84) 0%, rgba(12, 12, 16, 0.90) 100%)',
+                  backdropFilter: 'blur(28px) saturate(180%)',
+                  WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+                  boxShadow:
+                    'inset 0 1px 0.5px rgba(255,255,255,0.38), inset 0 -1px 0.5px rgba(255,255,255,0.08), 0 12px 32px rgba(0,0,0,0.65)',
+                }
+          }
         >
           {/* Subtle Blurred Album Artwork Color Tint Layer */}
           <div className="absolute inset-0 overflow-hidden rounded-[22px] pointer-events-none">
@@ -107,11 +120,13 @@ export function MiniPlayerIsland({
                 src={currentTrack.cover}
                 alt=""
                 aria-hidden="true"
-                className="w-full h-full object-cover scale-150 blur-xl opacity-20"
+                className={`w-full h-full object-cover scale-150 blur-xl ${
+                  isLight ? 'opacity-15' : 'opacity-20'
+                }`}
               />
             )}
             <div
-              className="absolute inset-0 opacity-20 blur-xl"
+              className={`absolute inset-0 blur-xl ${isLight ? 'opacity-15' : 'opacity-20'}`}
               style={{
                 background: `radial-gradient(circle at 20% 50%, ${
                   currentTrack?.palette?.primary || '#1ed760'
@@ -121,7 +136,11 @@ export function MiniPlayerIsland({
           </div>
 
           {/* Clean inner-edge progress bar */}
-          <div className="absolute bottom-0 inset-x-3 h-[2px] overflow-hidden bg-white/10 z-20 pointer-events-none rounded-full">
+          <div
+            className={`absolute bottom-0 inset-x-3 h-[2px] overflow-hidden z-20 pointer-events-none rounded-full ${
+              isLight ? 'bg-black/10' : 'bg-white/10'
+            }`}
+          >
             <div
               className="h-full bg-[#1ED760] transition-[width] duration-100 ease-linear"
               style={{
@@ -149,10 +168,20 @@ export function MiniPlayerIsland({
             </div>
 
             <div className="min-w-0 flex-1 overflow-hidden">
-              <p className="text-xs font-bold text-[#FFFFFF] truncate leading-tight drop-shadow-sm group-hover:text-[#1ED760] transition-colors">
+              <p
+                className={`text-xs font-bold truncate leading-tight transition-colors ${
+                  isLight
+                    ? 'text-[#0f141e] group-hover:text-[#0c9e44]'
+                    : 'text-[#FFFFFF] drop-shadow-sm group-hover:text-[#1ED760]'
+                }`}
+              >
                 {currentTrack.title}
               </p>
-              <p className="text-[11px] font-medium text-white/75 truncate leading-tight mt-0.5">
+              <p
+                className={`text-[11px] font-medium truncate leading-tight mt-0.5 ${
+                  isLight ? 'text-[#0f141e]/70' : 'text-white/75'
+                }`}
+              >
                 {currentTrack.artist}
               </p>
             </div>
@@ -168,7 +197,7 @@ export function MiniPlayerIsland({
               variant="glass"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleQueueClick}
-              className="w-8 h-8 rounded-full text-white"
+              className={`w-8 h-8 rounded-full ${isLight ? 'text-[#0f141e]' : 'text-white'}`}
               title="Open Up Next Queue"
               ariaLabel="Open Up Next Queue"
             >
@@ -192,7 +221,11 @@ export function MiniPlayerIsland({
               >
                 <Heart
                   className={`w-3.5 h-3.5 transition-colors ${
-                    isLiked ? 'fill-[#1ED760] text-[#1ED760]' : 'text-white/85'
+                    isLiked
+                      ? 'fill-[#1ED760] text-[#1ED760]'
+                      : isLight
+                      ? 'text-[#0f141e]/80'
+                      : 'text-white/85'
                   }`}
                 />
               </motion.span>

@@ -145,7 +145,7 @@ export function LiquidGlassSlider({
         <motion.div
           animate={{ width: isDragging ? 11 : 7 }}
           transition={DROPLET_SPRING}
-          className="relative h-full rounded-full bg-white/[0.14] overflow-hidden"
+          className="octav-slider-track relative h-full rounded-full bg-white/[0.14] overflow-hidden"
           style={{
             boxShadow:
               'inset 1px 0 1.5px rgba(0,0,0,0.45), inset -0.5px 0 0 rgba(255,255,255,0.22)',
@@ -202,7 +202,7 @@ export function LiquidGlassSlider({
       <motion.div
         animate={{ height: isDragging ? 10 : 6 }}
         transition={DROPLET_SPRING}
-        className="relative w-full rounded-full bg-white/[0.14] overflow-hidden"
+        className="octav-slider-track relative w-full rounded-full bg-white/[0.14] overflow-hidden"
         style={{
           boxShadow:
             'inset 0 1px 1.5px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.22)',
