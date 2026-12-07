@@ -20,6 +20,7 @@ import {
   setStoredAppIcon,
   applyAppIconToDocument,
 } from './services/appIconService';
+import { loadIslandConfig, saveIslandConfig } from './services/dynamicIslandConfig';
 
 const PlaylistDetailView = lazy(() => import('./components/PlaylistDetailView'));
 const SearchView = lazy(() => import('./components/SearchView'));
@@ -33,6 +34,7 @@ const QueueSheet = lazy(() => import('./components/QueueSheet'));
 const PracticeStudioModal = lazy(() => import('./components/PracticeStudioModal'));
 const AudioEQModal = lazy(() => import('./components/AudioEQModal'));
 const LyricsShareModal = lazy(() => import('./components/LyricsShareModal'));
+const PosterModal = lazy(() => import('./components/PosterModal'));
 const StatsModal = lazy(() => import('./components/StatsModal'));
 const AuthModal = lazy(() => import('./components/AuthModal'));
 
@@ -41,14 +43,7 @@ export function App() {
   const { region, toggleRegion } = useRegion();
   const { themeMode, setThemeMode, isLight } = useTheme();
   const [appIconId, setAppIconId] = useState(() => getStoredAppIcon());
-  const [dynamicIslandEnabled, setDynamicIslandEnabled] = useState(() => {
-    try {
-      const saved = localStorage.getItem('octav_dynamic_island_lyrics');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
+  const [islandConfig, setIslandConfig] = useState(() => loadIslandConfig());
 
   useEffect(() => {
     applyAppIconToDocument(appIconId);
@@ -59,12 +54,8 @@ export function App() {
     setAppIconId(applied.id);
   }, []);
 
-  const handleToggleDynamicIsland = useCallback((next) => {
-    const val = Boolean(next);
-    setDynamicIslandEnabled(val);
-    try {
-      localStorage.setItem('octav_dynamic_island_lyrics', String(val));
-    } catch {}
+  const handleUpdateIslandConfig = useCallback((patch) => {
+    setIslandConfig((prev) => saveIslandConfig({ ...prev, ...patch }));
   }, []);
 
   // Single-Instance Toast State (Strictly one toast, never loops or auto-refires)
@@ -116,6 +107,8 @@ export function App() {
   const [isPracticeStudioOpen, setIsPracticeStudioOpen] = useState(false);
   const [isAudioEQOpen, setIsAudioEQOpen] = useState(false);
   const [isLyricsShareOpen, setIsLyricsShareOpen] = useState(false);
+  const [isPosterModalOpen, setIsPosterModalOpen] = useState(false);
+  const [posterTrack, setPosterTrack] = useState(null);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [isRecapModalOpen, setIsRecapModalOpen] = useState(false);
 
@@ -241,7 +234,7 @@ export function App() {
     return selectedPlaylist;
   }, [selectedPlaylist, playlistsManager.customPlaylists, audio.likedTracks]);
 
-  const showDynamicIsland = Boolean(dynamicIslandEnabled && audio.currentTrack && !isExpanded);
+  const showDynamicIsland = Boolean(islandConfig.enabled && audio.currentTrack && !isExpanded);
 
   return (
     <div className="octav-outer-canvas w-full h-full min-h-[100dvh] bg-[#020204] flex items-center justify-center p-0 sm:p-4 overflow-hidden select-none">
@@ -265,9 +258,9 @@ export function App() {
         className="octav-mobile-shell relative w-full max-w-full sm:max-w-[430px] h-[100dvh] sm:h-[94dvh] max-h-none sm:max-h-[920px] bg-[#050507] sm:rounded-[52px] sm:border-[10px] sm:border-[#16161c] sm:ring-1 sm:ring-white/10 sm:shadow-[0_30px_90px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col z-10"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
-        {/* In-App Dynamic Island Live Lyrics (Auvalys-inspired, safe-area top) */}
+        {/* In-App Dynamic Island Live Lyrics (Auvalys camera-fit capsule) */}
         <DynamicIslandLyrics
-          enabled={dynamicIslandEnabled}
+          config={islandConfig}
           visible={Boolean(audio.currentTrack && !isExpanded)}
           currentTrack={audio.currentTrack}
           isPlaying={audio.isPlaying}
@@ -481,6 +474,10 @@ export function App() {
             onSeekTo={audio.seekTo}
             onToggleLike={audio.toggleLike}
             onOpenStudio={() => setIsPracticeStudioOpen(true)}
+            onOpenPoster={() => {
+              setPosterTrack(audio.currentTrack);
+              setIsPosterModalOpen(true);
+            }}
             onOpenLyricsShare={() => setIsLyricsShareOpen(true)}
             onOpenArtist={handleOpenArtist}
             onOpenQueue={() => setIsQueueOpen(true)}
@@ -548,6 +545,10 @@ export function App() {
             onSetSleepTimer={handleSetSleepTimer}
             playbackSpeed={audio.playbackSpeed}
             onChangePlaybackSpeed={audio.setPlaybackSpeed}
+            onOpenPoster={(track) => {
+              setPosterTrack(track || audio.currentTrack);
+              setIsPosterModalOpen(true);
+            }}
             onShowToast={showToast}
           />
         )}
@@ -576,8 +577,8 @@ export function App() {
           onOpenRecap={() => setIsRecapModalOpen(true)}
           themeMode={themeMode}
           onChangeThemeMode={setThemeMode}
-          dynamicIslandEnabled={dynamicIslandEnabled}
-          onToggleDynamicIsland={handleToggleDynamicIsland}
+          islandConfig={islandConfig}
+          onUpdateIslandConfig={handleUpdateIslandConfig}
           appIconId={appIconId}
           onChangeAppIcon={handleChangeAppIcon}
           onResetLibrary={() => {
@@ -632,6 +633,15 @@ export function App() {
           isOpen={isLyricsShareOpen}
           onClose={() => setIsLyricsShareOpen(false)}
           currentTrack={audio.currentTrack}
+          onShowToast={showToast}
+        />
+
+        {/* Auvalys-style Song Poster & Motion Photo 3D Studio */}
+        <PosterModal
+          isOpen={isPosterModalOpen}
+          onClose={() => setIsPosterModalOpen(false)}
+          currentTrack={posterTrack || audio.currentTrack}
+          currentTime={audio.currentTime}
           onShowToast={showToast}
         />
 

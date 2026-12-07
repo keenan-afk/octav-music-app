@@ -59,6 +59,12 @@ const {
   setStoredAppIcon,
 } = await import('../src/services/appIconService.js');
 
+const {
+  DEFAULT_ISLAND_CONFIG,
+  loadIslandConfig,
+  saveIslandConfig,
+} = await import('../src/services/dynamicIslandConfig.js');
+
 const { decryptDesEcb } = await import('../api/_des.js');
 const { resolveYtMusicSong } = await import('../api/ytmusic-resolve.js');
 
@@ -1060,4 +1066,18 @@ test('appIconService provides 4 Capacitor-ready variants and persists selection 
   assert.equal(chosen.id, 'emerald');
   assert.equal(getStoredAppIcon(), 'emerald');
   assert.equal(getAppIconVariant('nonexistent-id').id, 'obsidian');
+});
+
+test('dynamicIslandConfig loads defaults and persists camera cutout settings cleanly', () => {
+  localStorage.clear();
+  const initial = loadIslandConfig();
+  assert.equal(initial.fitCamera, DEFAULT_ISLAND_CONFIG.fitCamera);
+  assert.equal(initial.cameraGap, 28);
+  assert.equal(initial.style, 'oled');
+
+  const updated = saveIslandConfig({ fitCamera: false, cameraGap: 36, style: 'smoked', spinCover: false });
+  assert.equal(updated.fitCamera, false);
+  assert.equal(updated.cameraGap, 36);
+  assert.equal(updated.style, 'smoked');
+  assert.equal(loadIslandConfig().cameraGap, 36);
 });

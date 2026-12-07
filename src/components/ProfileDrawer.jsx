@@ -27,10 +27,12 @@ import { OctavLogo } from './OctavLogo';
 import { AvatarUploadModal } from './AvatarUploadModal';
 import { StatsModal } from './StatsModal';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import { LiquidGlassSlider } from './LiquidGlassSlider';
 import { LiquidToggle } from './LiquidControls';
 import { SHEET_SPRING } from '../utils/motionConfig';
 import { useAuth } from '../context/useAuth';
 import { APP_ICON_VARIANTS } from '../services/appIconService';
+import { DEFAULT_ISLAND_CONFIG } from '../services/dynamicIslandConfig';
 
 const STORAGE_KEY_USER_NAME = 'octav_user_name';
 const STORAGE_KEY_AUDIO_QUALITY = 'octav_audio_quality';
@@ -52,8 +54,8 @@ export function ProfileDrawer({
   onOpenRecap,
   themeMode = 'dark',
   onChangeThemeMode,
-  dynamicIslandEnabled = true,
-  onToggleDynamicIsland,
+  islandConfig = DEFAULT_ISLAND_CONFIG,
+  onUpdateIslandConfig,
   appIconId = 'obsidian',
   onChangeAppIcon,
 }) {
@@ -492,31 +494,40 @@ export function ProfileDrawer({
                 </div>
               </div>
 
-              {/* Dynamic Island Live Lyrics Toggle */}
-              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-white/[0.08] flex items-center justify-center text-white/80 flex-shrink-0">
-                    <MessageSquareQuote className="w-4 h-4 text-[#1ed760]" />
+              {/* Dynamic Island Live Lyrics (Toggle + All Dynamic Island Settings) */}
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-white/[0.08] flex items-center justify-center text-white/80 flex-shrink-0">
+                      <MessageSquareQuote className="w-4 h-4 text-[#1ed760]" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-white block truncate">
+                        Dynamic Island
+                      </span>
+                      <span className="text-[10px] text-white/50 block truncate">
+                        {islandConfig.fitCamera ? 'Camera cutout • Live lyrics' : 'Floating pill • Live lyrics'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <span className="text-xs font-bold text-white block truncate">
-                      Dynamic Island Lyrics
-                    </span>
-                    <span className="text-[10px] text-white/50 block truncate">
-                      Floating live synced lyrics pill
-                    </span>
-                  </div>
+                  <LiquidToggle
+                    checked={Boolean(islandConfig.enabled)}
+                    onChange={(next) => {
+                      onUpdateIslandConfig?.({ enabled: next });
+                      onShowToast?.(next ? 'Dynamic Island enabled' : 'Dynamic Island hidden');
+                    }}
+                    ariaLabel="Toggle Dynamic Island"
+                  />
                 </div>
-                <LiquidToggle
-                  checked={dynamicIslandEnabled}
-                  onChange={(next) => {
-                    onToggleDynamicIsland?.(next);
-                    onShowToast?.(
-                      next ? 'Dynamic Island Lyrics enabled' : 'Dynamic Island Lyrics hidden'
-                    );
-                  }}
-                  ariaLabel="Toggle Dynamic Island Lyrics"
-                />
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSubView('island')}
+                  className="w-full py-1.5 px-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] flex items-center justify-between text-[11px] font-bold text-white/85 transition-colors cursor-pointer"
+                >
+                  <span>All Dynamic Island settings</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-white/50" />
+                </button>
               </div>
 
               {/* App Icon Switcher (PWA + Capacitor APK Ready) */}
@@ -638,6 +649,142 @@ export function ProfileDrawer({
                   </div>
                 </button>
               )}
+            </div>
+          )}
+
+          {/* SUB-VIEW: All Dynamic Island Settings (Auvalys-inspired) */}
+          {activeSubView === 'island' && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-2 pb-2 border-b border-white/[0.06]">
+                <button
+                  onClick={() => setActiveSubView('main')}
+                  className="p-1 text-white/60 hover:text-white cursor-pointer"
+                  aria-label="Back to settings"
+                >
+                  <ChevronRight className="w-4 h-4 rotate-180" />
+                </button>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-white">
+                  Dynamic Island Settings
+                </h3>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-white block">Show Dynamic Island</span>
+                    <span className="text-[10px] text-white/50">Visible across app tabs</span>
+                  </div>
+                  <LiquidToggle
+                    checked={Boolean(islandConfig.enabled)}
+                    onChange={(v) => onUpdateIslandConfig?.({ enabled: v })}
+                    ariaLabel="Show Dynamic Island"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-white block">Fit to front camera</span>
+                    <span className="text-[10px] text-white/50">Wrap lyrics around camera cutout</span>
+                  </div>
+                  <LiquidToggle
+                    checked={Boolean(islandConfig.fitCamera)}
+                    onChange={(v) => onUpdateIslandConfig?.({ fitCamera: v })}
+                    ariaLabel="Fit to front camera"
+                  />
+                </div>
+
+                {islandConfig.fitCamera && (
+                  <div className="pt-1">
+                    <div className="flex justify-between text-[11px] font-semibold text-white/75">
+                      <span>Camera gap width</span>
+                      <span className="font-mono">{islandConfig.cameraGap}px</span>
+                    </div>
+                    <LiquidGlassSlider
+                      min={16}
+                      max={52}
+                      step={2}
+                      value={islandConfig.cameraGap}
+                      onChange={(v) => onUpdateIslandConfig?.({ cameraGap: Number(v) })}
+                      ariaLabel="Camera gap width"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Island Style & Content */}
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2.5">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/50 block mb-1.5">
+                    Pill Style
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'oled', label: 'OLED' },
+                      { id: 'smoked', label: 'Smoked' },
+                      { id: 'frosted', label: 'Frosted' },
+                    ].map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => onUpdateIslandConfig?.({ style: s.id })}
+                        className={`py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${
+                          islandConfig.style === s.id
+                            ? 'bg-[#1ed760] text-black border-[#1ed760]'
+                            : 'bg-white/5 text-white/75 border-white/10'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/50 block mb-1.5">
+                    Pill Content
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'cover_lyric', label: 'Cover+Lyric' },
+                      { id: 'cover_eq', label: 'Cover+Wave' },
+                      { id: 'lyric_only', label: 'Lyric Only' },
+                    ].map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => onUpdateIslandConfig?.({ content: c.id })}
+                        className={`py-1.5 rounded-xl text-[10px] font-bold border cursor-pointer ${
+                          islandConfig.content === c.id
+                            ? 'bg-[#1ed760] text-black border-[#1ed760]'
+                            : 'bg-white/5 text-white/75 border-white/10'
+                        }`}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Detail Toggles */}
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex flex-col gap-2.5">
+                {[
+                  { key: 'spinCover', label: 'Spinning cover' },
+                  { key: 'showGlow', label: 'Cover glow' },
+                  { key: 'blurOtherLines', label: 'Blur other lines' },
+                  { key: 'showProgress', label: 'Show progress bar' },
+                  { key: 'autoClose', label: 'Auto-close expanded card' },
+                ].map((opt) => (
+                  <div key={opt.key} className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-white/85">{opt.label}</span>
+                    <LiquidToggle
+                      checked={Boolean(islandConfig[opt.key])}
+                      onChange={(v) => onUpdateIslandConfig?.({ [opt.key]: v })}
+                      ariaLabel={opt.label}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

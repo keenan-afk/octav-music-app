@@ -54,6 +54,7 @@ export function NowPlayingSheet({
   onSeekTo,
   onToggleLike,
   onOpenStudio,
+  onOpenPoster,
   onOpenLyricsShare,
   onOpenArtist,
   onOpenQueue,
@@ -697,6 +698,16 @@ export function NowPlayingSheet({
                 >
                   <Zap className="w-3 h-3 fill-current" />
                   <span>Jam Studio</span>
+                </LiquidGlassButton>
+
+                <LiquidGlassButton
+                  variant="pill"
+                  onClick={onOpenPoster}
+                  className="text-[11px] font-bold px-3 py-1.5 rounded-full text-white"
+                  title="Open Song Poster & Motion Photo Studio"
+                >
+                  <Sparkles className="w-3 h-3 text-[#1ed760]" />
+                  <span>Poster</span>
                 </LiquidGlassButton>
               </div>
 

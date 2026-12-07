@@ -13,6 +13,7 @@ import {
   Check,
   Plus,
   User,
+  Sparkles,
 } from 'lucide-react';
 import { LiquidSurface } from './LiquidGlassFilter';
 import { LiquidGlassButton } from './LiquidGlassButton';
@@ -45,6 +46,7 @@ export function ActionSheet({
   onSetSleepTimer,
   playbackSpeed = 1.0,
   onChangePlaybackSpeed,
+  onOpenPoster,
   onShowToast,
 }) {
   const dragControls = useDragControls();
@@ -297,7 +299,24 @@ export function ActionSheet({
               </div>
             </button>
 
-            {/* 6. Share Track */}
+            {/* 6. Poster & Motion Photo Studio */}
+            {onOpenPoster && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenPoster(track);
+                }}
+                className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-white/[0.08] active:scale-[0.99] transition-all cursor-pointer group"
+              >
+                <div className="flex items-center gap-3">
+                  <Sparkles className="w-5 h-5 text-[#1ed760]" />
+                  <span className="text-sm font-bold text-white">Poster & Motion Photo</span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-white/40" />
+              </button>
+            )}
+
+            {/* 7. Share Track */}
             <button
               onClick={handleShare}
               className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-white/[0.08] active:scale-[0.99] transition-all cursor-pointer group"

@@ -3,17 +3,19 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Play, Pause, SkipBack, SkipForward, ChevronUp, Maximize2, Music } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
 import { LIQUID_SPRING, DROPLET_SPRING } from '../utils/motionConfig';
+import { DEFAULT_ISLAND_CONFIG } from '../services/dynamicIslandConfig';
 
 /**
- * In-App Dynamic Island Live Lyrics (Faithful to Auvalys Island UX)
- * - Authentic OLED pitch-black capsule anchored below safe-area-top with cover-derived
- *   ambient rim glow (`island_glow_cover`), spinning cover disc (`island_spin_cover`),
- *   scrolling/crossfading synced lyric line (`COVER_LYRIC`), and live EQ wave (`island_eq_wave`).
- * - Tap capsule to morph into Auvalys Island Card with blurred inactive lines (`blur_other_lines`),
- *   progress bar, transport controls, auto-close timer, tap-outside & swipe-up collapse.
+ * Auvalys-style Dynamic Island Live Lyrics
+ * - Supports "Fit to the front camera" split capsule around a center camera cutout gap (`cameraGap`),
+ *   plus unified compact pill mode when `fitCamera` is false.
+ * - Styles: `oled` (pitch black), `smoked` (smoked glass with sheen), `frosted` (light/frosted adaptive).
+ * - Contents: `cover_lyric` (Cover + Lyric line), `cover_eq` (Cover + Wave EQ), `lyric_only`.
+ * - Spinning circular cover (`spinCover`), album-derived edge glow (`showGlow`), blurred context lyrics
+ *   (`blurOtherLines`), progress bar (`showProgress`), and inactivity auto-close (`autoClose`).
  */
 export function DynamicIslandLyrics({
-  enabled = true,
+  config = DEFAULT_ISLAND_CONFIG,
   visible = true,
   currentTrack,
   isPlaying = false,
@@ -26,35 +28,36 @@ export function DynamicIslandLyrics({
   onSeekTo,
   onOpenFullPlayer,
 }) {
+  const cfg = { ...DEFAULT_ISLAND_CONFIG, ...(config || {}) };
   const [isOpen, setIsOpen] = useState(false);
   const autoCloseTimerRef = useRef(null);
 
-  const effectiveOpen = Boolean(enabled && visible && currentTrack && isOpen);
+  const effectiveOpen = Boolean(cfg.enabled && visible && currentTrack && isOpen);
 
   useEffect(() => {
-    if (!visible || !enabled) {
+    if (!visible || !cfg.enabled) {
       queueMicrotask(() => setIsOpen(false));
     }
-  }, [visible, enabled]);
+  }, [visible, cfg.enabled]);
 
-  // Auvalys `island_auto_close`: collapse expanded card after 9s of inactivity
   useEffect(() => {
     if (autoCloseTimerRef.current) {
       clearTimeout(autoCloseTimerRef.current);
       autoCloseTimerRef.current = null;
     }
-    if (!effectiveOpen) return undefined;
+    if (!effectiveOpen || !cfg.autoClose) return undefined;
     autoCloseTimerRef.current = setTimeout(() => {
       setIsOpen(false);
-    }, 9000);
+    }, 8500);
     return () => {
       if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
     };
-  }, [effectiveOpen, currentTime]);
+  }, [effectiveOpen, cfg.autoClose, currentTime]);
 
   const bumpAutoClose = () => {
+    if (!cfg.autoClose) return;
     if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
-    autoCloseTimerRef.current = setTimeout(() => setIsOpen(false), 9000);
+    autoCloseTimerRef.current = setTimeout(() => setIsOpen(false), 8500);
   };
 
   const rawLyrics = currentTrack?.lyrics;
@@ -89,25 +92,101 @@ export function DynamicIslandLyrics({
     ? activeLine.text
     : syncedLyrics.length > 0 && syncedLyrics[0]?.text
     ? syncedLyrics[0].text
-    : `${currentTrack?.title || 'Now Playing'}`;
+    : currentTrack?.title || 'Now Playing';
+
+  // When splitting around the front camera cutout, divide the active lyric line cleanly left/right
+  const [leftSplitText, rightSplitText] = useMemo(() => {
+    const words = String(pillHeadline || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length <= 1) return [pillHeadline, currentTrack?.artist || ''];
+    const mid = Math.ceil(words.length / 2);
+    return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+  }, [pillHeadline, currentTrack?.artist]);
 
   const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
   const accentGlow = currentTrack?.palette?.primary || '#1ed760';
 
-  if (!enabled || !visible || !currentTrack) return null;
+  if (!cfg.enabled || !visible || !currentTrack) return null;
 
-  // Auvalys Dynamic Island stays pitch-black OLED hardware style with subtle cover rim glow
-  const islandCapsuleStyle = {
-    background: 'linear-gradient(180deg, #0b0c10 0%, #030305 100%)',
-    boxShadow: isLight
-      ? `inset 0 1px 0.6px rgba(255,255,255,0.22), 0 10px 26px rgba(15,20,35,0.28), 0 0 18px ${accentGlow}33`
-      : `inset 0 1px 0.6px rgba(255,255,255,0.22), 0 12px 32px rgba(0,0,0,0.82), 0 0 20px ${accentGlow}38`,
-    border: `1px solid rgba(255,255,255,0.14)`,
-  };
+  const isFrostedLight = cfg.style === 'frosted' && isLight;
+  const islandStyle = (() => {
+    const glowShadow = cfg.showGlow ? `, 0 0 22px ${accentGlow}44` : '';
+    if (cfg.style === 'smoked') {
+      return {
+        background:
+          'linear-gradient(155deg, rgba(22, 24, 34, 0.88) 0%, rgba(10, 11, 16, 0.92) 100%)',
+        backdropFilter: 'blur(28px) saturate(190%)',
+        WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+        boxShadow: `inset 0 1px 0.8px rgba(255,255,255,0.34), inset 0 -1px 0.6px rgba(255,255,255,0.08), 0 12px 32px rgba(0,0,0,0.72)${glowShadow}`,
+        border: '1px solid rgba(255,255,255,0.16)',
+      };
+    }
+    if (isFrostedLight) {
+      return {
+        background:
+          'linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(240, 244, 252, 0.88) 100%)',
+        backdropFilter: 'blur(28px) saturate(190%)',
+        WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+        boxShadow: `inset 0 1.5px 1px rgba(255,255,255,1), 0 10px 28px rgba(15,20,35,0.18)${glowShadow}`,
+        border: '1px solid rgba(15,20,30,0.10)',
+      };
+    }
+    return {
+      background: 'linear-gradient(180deg, #07080c 0%, #010102 100%)',
+      boxShadow: `inset 0 1px 0.6px rgba(255,255,255,0.2), 0 12px 32px rgba(0,0,0,0.85)${glowShadow}`,
+      border: '1px solid rgba(255,255,255,0.12)',
+    };
+  })();
+
+  const primaryInk = isFrostedLight ? 'text-[#0f141e]' : 'text-white';
+  const secondaryInk = isFrostedLight ? 'text-[#0f141e]/65' : 'text-white/65';
+  const mutedInk = isFrostedLight ? 'text-[#0f141e]/45' : 'text-white/45';
+
+  const renderCoverBadge = () => (
+    <motion.div
+      animate={cfg.spinCover && isPlaying ? { rotate: 360 } : { rotate: 0 }}
+      transition={
+        cfg.spinCover && isPlaying
+          ? { duration: 10, repeat: Infinity, ease: 'linear' }
+          : { duration: 0.35 }
+      }
+      className={`relative w-6 h-6 ${
+        cfg.spinCover ? 'rounded-full' : 'rounded-md'
+      } overflow-hidden flex-shrink-0 border border-white/25 shadow-sm`}
+    >
+      <SmartArtwork
+        src={currentTrack.cover}
+        title={currentTrack.title}
+        artist={currentTrack.artist}
+        className="w-full h-full object-cover"
+        alt={currentTrack.title}
+      />
+      {cfg.spinCover && (
+        <span className="absolute inset-[9px] rounded-full bg-black/80 border border-white/30 pointer-events-none" />
+      )}
+    </motion.div>
+  );
+
+  const renderWaveBars = () => (
+    <div className="flex items-center gap-[2px] h-3.5 flex-shrink-0">
+      {[0.55, 1, 0.72, 0.9].map((h, i) => (
+        <span
+          key={i}
+          className="w-[2.5px] rounded-full eq-bar"
+          style={{
+            height: '11px',
+            backgroundColor: i % 2 === 0 ? '#1ed760' : isFrostedLight ? '#0f141e' : '#ffffff',
+            transform: isPlaying ? undefined : `scaleY(${h * 0.4})`,
+            animation: isPlaying
+              ? `eq-bar-dance ${0.48 + i * 0.12}s ease-in-out ${i * 0.09}s infinite`
+              : 'none',
+          }}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <>
-      {/* Tap-outside backdrop when expanded */}
       <AnimatePresence>
         {effectiveOpen && (
           <motion.div
@@ -122,10 +201,10 @@ export function DynamicIslandLyrics({
         )}
       </AnimatePresence>
 
-      {/* Top Camera-Cutout Centered Island Shell */}
+      {/* Camera-Centered Dynamic Island Shell */}
       <div
         data-testid="dynamic-island-lyrics"
-        className="octav-on-media absolute inset-x-0 z-40 flex justify-center px-3 pointer-events-none select-none"
+        className={`${isFrostedLight ? '' : 'octav-on-media'} absolute inset-x-0 z-40 flex justify-center px-3 pointer-events-none select-none`}
         style={{
           top: 'max(0.4rem, env(safe-area-inset-top))',
         }}
@@ -136,69 +215,91 @@ export function DynamicIslandLyrics({
               key="island-compact"
               type="button"
               onClick={() => setIsOpen(true)}
-              initial={{ opacity: 0, y: -10, scale: 0.9 }}
+              initial={{ opacity: 0, y: -10, scale: 0.92 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.9 }}
-              whileTap={{ scale: 0.96 }}
+              exit={{ opacity: 0, y: -8, scale: 0.92 }}
+              whileTap={{ scale: 0.97 }}
               transition={LIQUID_SPRING}
-              style={islandCapsuleStyle}
-              className="pointer-events-auto relative h-9 max-w-[min(332px,calc(100%-8px))] rounded-full pl-1.5 pr-3 flex items-center gap-2 overflow-hidden cursor-pointer text-white"
-              title="Tap for Auvalys-style Dynamic Island Lyrics"
+              style={islandStyle}
+              className={`pointer-events-auto relative h-9 max-w-[min(350px,calc(100%-8px))] rounded-full px-2 flex items-center gap-2 overflow-hidden cursor-pointer ${primaryInk}`}
+              title="Tap to expand Dynamic Island"
               aria-label="Dynamic Island Live Lyrics"
             >
-              {/* Left Wing: Spinning Circular Cover Disc (island_spin_cover) */}
-              <motion.div
-                animate={isPlaying ? { rotate: 360 } : { rotate: 0 }}
-                transition={
-                  isPlaying
-                    ? { duration: 10, repeat: Infinity, ease: 'linear' }
-                    : { duration: 0.4 }
-                }
-                className="relative w-6 h-6 rounded-full overflow-hidden flex-shrink-0 border border-white/20 shadow-sm"
-              >
-                <SmartArtwork
-                  src={currentTrack.cover}
-                  title={currentTrack.title}
-                  artist={currentTrack.artist}
-                  className="w-full h-full object-cover"
-                  alt={currentTrack.title}
-                />
-                <span className="absolute inset-[9px] rounded-full bg-black/80 border border-white/30 pointer-events-none" />
-              </motion.div>
+              {cfg.fitCamera ? (
+                /* Fit around front camera cutout: Left Wing | Camera Hole Gap | Right Wing */
+                <div className="flex items-center min-w-0 w-full justify-between">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-1">
+                    {cfg.content !== 'lyric_only' && renderCoverBadge()}
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={`${currentTrack.id}-${activeIndex}-L`}
+                        initial={{ opacity: 0, y: 5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -5 }}
+                        transition={{ duration: 0.16 }}
+                        className={`text-[11px] font-bold truncate leading-none ${primaryInk}`}
+                      >
+                        {cfg.content === 'cover_eq' ? currentTrack.title : leftSplitText}
+                      </motion.span>
+                    </AnimatePresence>
+                  </div>
 
-              {/* Center: Live Synced Lyric Line (`COVER_LYRIC`) */}
-              <div className="min-w-0 flex-1 overflow-hidden text-left">
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.p
-                    key={`${currentTrack.id}-${activeIndex}-${pillHeadline}`}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: 'easeOut' }}
-                    className="text-[11.5px] font-bold truncate leading-none text-white"
+                  {/* Physical Camera Cutout Gap (`cameraGap`) */}
+                  <div
+                    aria-hidden="true"
+                    className="flex-shrink-0 flex items-center justify-center"
+                    style={{ width: `${cfg.cameraGap}px` }}
                   >
-                    {pillHeadline}
-                  </motion.p>
-                </AnimatePresence>
-              </div>
+                    <span className="w-4 h-4 rounded-full bg-black border border-white/15 shadow-inner flex items-center justify-center">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#18212f]" />
+                    </span>
+                  </div>
 
-              {/* Right Wing: Animated Cover-Tinted Waveform Bars (`island_eq_wave`) */}
-              <div className="flex items-center gap-[2px] h-3.5 flex-shrink-0">
-                {[0.55, 1, 0.72, 0.9].map((h, i) => (
-                  <span
-                    key={i}
-                    className="w-[2.5px] rounded-full eq-bar"
-                    style={{
-                      height: '11px',
-                      backgroundColor: i % 2 === 0 ? '#1ed760' : '#ffffff',
-                      transform: isPlaying ? undefined : `scaleY(${h * 0.4})`,
-                      animation: isPlaying
-                        ? `eq-bar-dance ${0.48 + i * 0.12}s ease-in-out ${i * 0.09}s infinite`
-                        : 'none',
-                    }}
-                  />
-                ))}
-              </div>
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1 pl-1 justify-end">
+                    {cfg.content !== 'cover_eq' ? (
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.span
+                          key={`${currentTrack.id}-${activeIndex}-R`}
+                          initial={{ opacity: 0, y: 5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -5 }}
+                          transition={{ duration: 0.16 }}
+                          className={`text-[11px] font-bold truncate leading-none text-right ${
+                            rightSplitText ? primaryInk : secondaryInk
+                          }`}
+                        >
+                          {rightSplitText || currentTrack.artist}
+                        </motion.span>
+                      </AnimatePresence>
+                    ) : (
+                      <span className={`text-[10px] font-semibold truncate ${secondaryInk}`}>
+                        {currentTrack.artist}
+                      </span>
+                    )}
+                    {renderWaveBars()}
+                  </div>
+                </div>
+              ) : (
+                /* Standard Unified Dynamic Island Capsule */
+                <>
+                  {cfg.content !== 'lyric_only' && renderCoverBadge()}
+                  <div className="min-w-0 flex-1 overflow-hidden text-left">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.p
+                        key={`${currentTrack.id}-${activeIndex}-${pillHeadline}`}
+                        initial={{ opacity: 0, y: 5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -5 }}
+                        transition={{ duration: 0.16 }}
+                        className={`text-[11.5px] font-bold truncate leading-none ${primaryInk}`}
+                      >
+                        {cfg.content === 'cover_eq' ? `${currentTrack.title} • ${currentTrack.artist}` : pillHeadline}
+                      </motion.p>
+                    </AnimatePresence>
+                  </div>
+                  {renderWaveBars()}
+                </>
+              )}
             </motion.button>
           ) : (
             <motion.div
@@ -218,17 +319,18 @@ export function DynamicIslandLyrics({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.88 }}
               transition={DROPLET_SPRING}
-              style={{ ...islandCapsuleStyle, touchAction: 'none' }}
-              className="pointer-events-auto relative w-full max-w-[388px] rounded-[28px] p-4 overflow-hidden text-white"
+              style={{ ...islandStyle, touchAction: 'none' }}
+              className={`pointer-events-auto relative w-full max-w-[388px] rounded-[28px] p-4 overflow-hidden ${primaryInk}`}
             >
-              {/* Subtle Cover-Derived Inner Ambient Glow (`island_glow_cover`) */}
-              <div
-                aria-hidden="true"
-                className="absolute -top-10 inset-x-6 h-24 rounded-full blur-2xl opacity-30 pointer-events-none"
-                style={{ background: accentGlow }}
-              />
+              {cfg.showGlow && (
+                <div
+                  aria-hidden="true"
+                  className="absolute -top-10 inset-x-6 h-24 rounded-full blur-2xl opacity-30 pointer-events-none"
+                  style={{ background: accentGlow }}
+                />
+              )}
 
-              {/* Track Header */}
+              {/* Header */}
               <div className="relative z-10 flex items-center justify-between gap-2.5 mb-3">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 border border-white/20 shadow-md">
@@ -241,10 +343,10 @@ export function DynamicIslandLyrics({
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-extrabold truncate leading-tight text-white">
+                    <p className={`text-xs font-extrabold truncate leading-tight ${primaryInk}`}>
                       {currentTrack.title}
                     </p>
-                    <p className="text-[11px] font-semibold truncate mt-0.5 text-white/65">
+                    <p className={`text-[11px] font-semibold truncate mt-0.5 ${secondaryInk}`}>
                       {currentTrack.artist}
                     </p>
                   </div>
@@ -260,7 +362,9 @@ export function DynamicIslandLyrics({
                       setIsOpen(false);
                       onOpenFullPlayer?.();
                     }}
-                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      isFrostedLight ? 'bg-black/5 hover:bg-black/10 text-[#0f141e]' : 'bg-white/10 hover:bg-white/20 text-white'
+                    }`}
                     title="Open Full Player"
                     aria-label="Open Full Player"
                   >
@@ -269,7 +373,9 @@ export function DynamicIslandLyrics({
                   <button
                     type="button"
                     onClick={() => setIsOpen(false)}
-                    className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      isFrostedLight ? 'bg-black/5 hover:bg-black/10 text-[#0f141e]' : 'bg-white/10 hover:bg-white/20 text-white'
+                    }`}
                     title="Collapse Dynamic Island"
                     aria-label="Collapse Dynamic Island"
                   >
@@ -278,10 +384,12 @@ export function DynamicIslandLyrics({
                 </div>
               </div>
 
-              {/* 3-Line Context Lyrics Stage (`lyrics_blur_other_lines`) */}
+              {/* 3-Line Context Lyrics Stage (`blurOtherLines`) */}
               <div
                 onPointerDown={(e) => e.stopPropagation()}
-                className="relative z-10 rounded-2xl px-3.5 py-3 mb-3 bg-white/[0.06] border border-white/[0.06] flex flex-col gap-1.5"
+                className={`relative z-10 rounded-2xl px-3.5 py-3 mb-3 flex flex-col gap-1.5 border ${
+                  isFrostedLight ? 'bg-black/[0.04] border-black/[0.06]' : 'bg-white/[0.06] border-white/[0.06]'
+                }`}
               >
                 {syncedLyrics.length > 0 ? (
                   <>
@@ -291,7 +399,9 @@ export function DynamicIslandLyrics({
                           bumpAutoClose();
                           onSeekTo?.(prevLine.time);
                         }}
-                        className="text-[11px] font-semibold truncate text-white/45 blur-[0.75px] cursor-pointer transition-opacity hover:opacity-80"
+                        className={`text-[11px] font-semibold truncate cursor-pointer transition-opacity hover:opacity-80 ${mutedInk} ${
+                          cfg.blurOtherLines ? 'blur-[0.85px]' : ''
+                        }`}
                       >
                         {prevLine.text}
                       </p>
@@ -303,12 +413,12 @@ export function DynamicIslandLyrics({
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.18 }}
+                        transition={{ duration: 0.16 }}
                         onClick={() => {
                           bumpAutoClose();
                           if (activeLine) onSeekTo?.(activeLine.time);
                         }}
-                        className="text-sm font-extrabold leading-snug text-white cursor-pointer"
+                        className={`text-sm font-extrabold leading-snug cursor-pointer ${primaryInk}`}
                       >
                         {activeLine?.text || syncedLyrics[0]?.text}
                       </motion.p>
@@ -320,35 +430,39 @@ export function DynamicIslandLyrics({
                           bumpAutoClose();
                           onSeekTo?.(nextLine.time);
                         }}
-                        className="text-[11px] font-semibold truncate text-white/50 blur-[0.65px] cursor-pointer transition-opacity hover:opacity-80"
+                        className={`text-[11px] font-semibold truncate cursor-pointer transition-opacity hover:opacity-80 ${mutedInk} ${
+                          cfg.blurOtherLines ? 'blur-[0.75px]' : ''
+                        }`}
                       >
                         {nextLine.text}
                       </p>
                     )}
                   </>
                 ) : currentTrack.plainLyrics ? (
-                  <p className="text-xs font-semibold leading-relaxed line-clamp-3 text-white/75">
+                  <p className={`text-xs font-semibold leading-relaxed line-clamp-3 ${secondaryInk}`}>
                     {currentTrack.plainLyrics}
                   </p>
                 ) : (
-                  <div className="flex items-center gap-2 py-1 text-xs font-medium text-white/70">
+                  <div className={`flex items-center gap-2 py-1 text-xs font-medium ${secondaryInk}`}>
                     <Music className="w-3.5 h-3.5 text-[#1ed760]" />
                     <span>Live synced lyrics unavailable for this track</span>
                   </div>
                 )}
               </div>
 
-              {/* Progress Bar + Mini Transport Controls */}
+              {/* Progress + Mini Transport */}
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 className="relative z-10 flex flex-col gap-2"
               >
-                <div className="w-full h-1 rounded-full overflow-hidden bg-white/15">
-                  <div
-                    className="h-full bg-[#1ED760] rounded-full transition-[width] duration-150 linear"
-                    style={{ width: `${progressRatio * 100}%` }}
-                  />
-                </div>
+                {cfg.showProgress && (
+                  <div className={`w-full h-1 rounded-full overflow-hidden ${isFrostedLight ? 'bg-black/10' : 'bg-white/15'}`}>
+                    <div
+                      className="h-full bg-[#1ED760] rounded-full transition-[width] duration-150 linear"
+                      style={{ width: `${progressRatio * 100}%` }}
+                    />
+                  </div>
+                )}
 
                 <div className="flex items-center justify-center gap-6 pt-0.5">
                   <button
@@ -357,7 +471,7 @@ export function DynamicIslandLyrics({
                       bumpAutoClose();
                       onPrevTrack?.();
                     }}
-                    className="p-1.5 rounded-full text-white/90 hover:text-white active:scale-90 transition-transform cursor-pointer"
+                    className={`p-1.5 rounded-full active:scale-90 transition-transform cursor-pointer ${primaryInk}`}
                     aria-label="Previous track"
                   >
                     <SkipBack className="w-4 h-4 fill-current" />
@@ -369,7 +483,9 @@ export function DynamicIslandLyrics({
                       bumpAutoClose();
                       onTogglePlayPause?.();
                     }}
-                    className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center active:scale-90 transition-transform cursor-pointer shadow-md"
+                    className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer shadow-md ${
+                      isFrostedLight ? 'bg-[#0f141e] text-white' : 'bg-white text-black'
+                    }`}
                     aria-label={isPlaying ? 'Pause' : 'Play'}
                   >
                     {isPlaying ? (
@@ -385,7 +501,7 @@ export function DynamicIslandLyrics({
                       bumpAutoClose();
                       onNextTrack?.(false);
                     }}
-                    className="p-1.5 rounded-full text-white/90 hover:text-white active:scale-90 transition-transform cursor-pointer"
+                    className={`p-1.5 rounded-full active:scale-90 transition-transform cursor-pointer ${primaryInk}`}
                     aria-label="Next track"
                   >
                     <SkipForward className="w-4 h-4 fill-current" />
