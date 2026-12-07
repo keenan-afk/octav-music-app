@@ -46,3 +46,7 @@ Thumbs.db
 # Scratch & Temporary Testing
 scratch/
 *.tmp
+
+# Reference APKs
+*.apk
+AUVALYS FOR REFERENCE/
