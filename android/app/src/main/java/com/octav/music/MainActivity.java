@@ -1,6 +1,7 @@
 package com.octav.music;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -21,6 +22,23 @@ public class MainActivity extends BridgeActivity {
             WebSettings settings = wv.getSettings();
             settings.setMediaPlaybackRequiresUserGesture(false);
         }
+
+        dispatchOAuthIntentIfPresent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        dispatchOAuthIntentIfPresent(intent);
+    }
+
+    private void dispatchOAuthIntentIfPresent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data != null && "com.octav.music".equals(data.getScheme()) && "auth-callback".equals(data.getHost())) {
+            OctavPlaybackPlugin.handleAuthRedirect(data.toString());
+        }
     }
 
     @Override
@@ -33,6 +51,7 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         super.onStop();
         notifyOverlayForeground(false);
+        OctavIconPlugin.applyPendingAliasCleanup(this);
     }
 
     private void notifyOverlayForeground(boolean inForeground) {

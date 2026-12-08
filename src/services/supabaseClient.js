@@ -49,7 +49,7 @@ function compactTrack(track) {
   };
 }
 
-function compactPlaylist(pl) {
+function compactPlaylist(pl, maxTracks = 200) {
   if (!pl || typeof pl !== 'object') return null;
   return {
     id: pl.id,
@@ -60,11 +60,12 @@ function compactPlaylist(pl) {
     createdAt: pl.createdAt,
     // Strip huge base64 custom covers from auth JWT metadata; remote URLs stay
     cover: typeof pl.cover === 'string' && !pl.cover.startsWith('data:') ? pl.cover : '',
-    tracks: Array.isArray(pl.tracks) ? pl.tracks.slice(0, 60).map(compactTrack).filter(Boolean) : [],
+    tracks: Array.isArray(pl.tracks) ? pl.tracks.slice(0, maxTracks).map(compactTrack).filter(Boolean) : [],
   };
 }
 
 let pendingSyncData = {};
+let pendingSyncLimits = {};
 let syncDebounceTimer = null;
 let hasLibrariesTable = true; // Auto-detects whether supabase/schema.sql has been applied
 
@@ -83,20 +84,22 @@ function isMissingTableError(error) {
 
 /**
  * Sync user's music library (liked tracks, playlists, followed artists, listening stats) to Supabase Cloud.
- * Prefers dedicated PostgreSQL table `public.user_libraries` (see supabase/schema.sql) and falls back
- * transparently to compact `user_metadata` if the SQL migration has not yet been executed.
+ * Prefers dedicated PostgreSQL table `public.user_libraries` (high capacity: 500 likes / 100 playlists)
+ * and falls back cleanly to compact `user_metadata` only when table migration is absent.
  */
 export async function syncUserDataToCloud({ likedTracks, customPlaylists, followedArtists, listeningStats }) {
   if (!supabase) return { success: false, reason: 'not_configured' };
 
   if (likedTracks !== undefined) {
-    pendingSyncData.likedTracks = likedTracks.slice(0, 100).map(compactTrack).filter(Boolean);
+    pendingSyncLimits.likedTruncated = likedTracks.length > 500;
+    pendingSyncData.likedTracks = likedTracks.slice(0, 500).map(compactTrack).filter(Boolean);
   }
   if (customPlaylists !== undefined) {
-    pendingSyncData.customPlaylists = customPlaylists.slice(0, 50).map(compactPlaylist).filter(Boolean);
+    pendingSyncLimits.playlistsTruncated = customPlaylists.length > 100;
+    pendingSyncData.customPlaylists = customPlaylists.slice(0, 100).map((pl) => compactPlaylist(pl, 200)).filter(Boolean);
   }
   if (followedArtists !== undefined) {
-    pendingSyncData.followedArtists = followedArtists.slice(0, 50);
+    pendingSyncData.followedArtists = followedArtists.slice(0, 100);
   }
   if (listeningStats !== undefined) {
     pendingSyncData.listeningStats = listeningStats;
@@ -106,7 +109,9 @@ export async function syncUserDataToCloud({ likedTracks, customPlaylists, follow
     if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
     syncDebounceTimer = setTimeout(async () => {
       const batch = { ...pendingSyncData, lastSyncedAt: Date.now() };
+      const limitMeta = { ...pendingSyncLimits };
       pendingSyncData = {};
+      pendingSyncLimits = {};
       try {
         const { data: { user }, error: userError } = await supabase.auth.getUser();
         if (userError || !user) {
@@ -129,7 +134,7 @@ export async function syncUserDataToCloud({ likedTracks, customPlaylists, follow
             .upsert(rowPayload, { onConflict: 'user_id' });
 
           if (!dbError) {
-            resolve({ success: true, storage: 'postgres' });
+            resolve({ success: true, storage: 'postgres', ...limitMeta });
             return;
           }
           if (isMissingTableError(dbError)) {
@@ -139,8 +144,21 @@ export async function syncUserDataToCloud({ likedTracks, customPlaylists, follow
           }
         }
 
-        // 2. Fallback to Auth user_metadata
-        const { data, error } = await supabase.auth.updateUser({ data: batch });
+        // 2. Fallback to compact Auth user_metadata (JWT safe caps)
+        const compactMetaBatch = {
+          ...batch,
+          ...(batch.likedTracks ? { likedTracks: batch.likedTracks.slice(0, 100) } : {}),
+          ...(batch.customPlaylists
+            ? {
+                customPlaylists: batch.customPlaylists
+                  .slice(0, 40)
+                  .map((pl) => compactPlaylist(pl, 50))
+                  .filter(Boolean),
+              }
+            : {}),
+          ...(batch.followedArtists ? { followedArtists: batch.followedArtists.slice(0, 50) } : {}),
+        };
+        const { data, error } = await supabase.auth.updateUser({ data: compactMetaBatch });
         if (error) {
           console.warn('Supabase cloud sync warning:', error.message);
           resolve({ success: false, error });

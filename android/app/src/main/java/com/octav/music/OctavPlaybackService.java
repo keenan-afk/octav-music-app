@@ -15,9 +15,6 @@ import android.graphics.Outline;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -26,6 +23,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -39,9 +37,15 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -60,24 +64,45 @@ public class OctavPlaybackService extends Service {
 
     private static final String CHANNEL_ID = "octav_media_playback";
     private static final int NOTIFICATION_ID = 7701;
+    private static final long LYRIC_TICK_MS = 250L;
+
+    private static final class LyricCue implements Comparable<LyricCue> {
+        final double timeSec;
+        final String text;
+
+        LyricCue(double timeSec, String text) {
+            this.timeSec = timeSec;
+            this.text = text;
+        }
+
+        @Override
+        public int compareTo(LyricCue o) {
+            return Double.compare(this.timeSec, o.timeSec);
+        }
+    }
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
 
     private MediaSession mediaSession;
     private PowerManager.WakeLock wakeLock;
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
     private WindowManager windowManager;
 
     private String currentTitle = "";
     private String currentArtist = "";
     private String currentCoverUrl = "";
     private String currentLyric = "";
+    private String rawLyricsJson = "";
+    private final List<LyricCue> lyricCues = new ArrayList<>();
+    private double lyricsOffsetSec = 0d;
+    private double playbackRate = 1.0d;
     private boolean isPlaying = false;
     private long durationMs = 0L;
     private long currentTimeMs = 0L;
+    private long positionAnchorElapsedMs = 0L;
     private boolean overlayEnabled = true;
+    private boolean fitCamera = true;
+    private String contentMode = "cover_lyric";
     private String pillStyle = "oled";
     private int cameraGapPx = 28;
     private boolean isAppInForeground = true;
@@ -88,6 +113,15 @@ public class OctavPlaybackService extends Service {
     // Dynamic Island Overlay Views
     private LinearLayout overlayRoot;
     private LinearLayout compactView;
+    private LinearLayout compactUnifiedRow;
+    private LinearLayout compactSplitRow;
+    private LinearLayout splitLeftPill;
+    private View splitCameraSpacer;
+    private LinearLayout splitRightPill;
+    private ImageView splitCover;
+    private View splitStatusDot;
+    private TextView splitLyricText;
+
     private LinearLayout expandedView;
     private ImageView compactCover;
     private TextView compactLyricText;
@@ -101,11 +135,22 @@ public class OctavPlaybackService extends Service {
     private boolean isOverlayAttached = false;
     private WindowManager.LayoutParams overlayParams;
 
-    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || focusChange == AudioManager.AUDIOFOCUS_LOSS) {
-            if (isPlaying) {
-                dispatchMediaCommand("pause");
+    private boolean isTickScheduled = false;
+    private final Runnable lyricTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            isTickScheduled = false;
+            if (!isPlaying || isAppInForeground || !overlayEnabled || lyricCues.isEmpty()) {
+                return;
             }
+            String resolved = resolveLiveLyricHeadline();
+            if (!resolved.equals(currentLyric)) {
+                currentLyric = resolved;
+                if (isOverlayAttached && overlayRoot != null) {
+                    applyLyricTextsToOverlay(resolved);
+                }
+            }
+            scheduleNextLyricTick();
         }
     };
 
@@ -114,7 +159,6 @@ public class OctavPlaybackService extends Service {
         super.onCreate();
         isServiceRunning = true;
         createNotificationChannel();
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         windowManager = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -170,13 +214,29 @@ public class OctavPlaybackService extends Service {
                 currentTitle = safeStr(intent.getStringExtra("title"));
                 currentArtist = safeStr(intent.getStringExtra("artist"));
                 String newCover = safeStr(intent.getStringExtra("cover"));
-                currentLyric = safeStr(intent.getStringExtra("lyric"));
+                String fallbackLyric = safeStr(intent.getStringExtra("lyric"));
+                String nextLyricsJson = safeStr(intent.getStringExtra("lyricsJson"));
+                lyricsOffsetSec = intent.getDoubleExtra("lyricsOffset", 0d);
+                playbackRate = Math.max(0.25d, intent.getDoubleExtra("playbackRate", 1.0d));
                 isPlaying = intent.getBooleanExtra("isPlaying", false);
                 durationMs = Math.max(0L, (long) (intent.getDoubleExtra("duration", 0d) * 1000d));
                 currentTimeMs = Math.max(0L, (long) (intent.getDoubleExtra("currentTime", 0d) * 1000d));
+                positionAnchorElapsedMs = SystemClock.elapsedRealtime();
+
                 overlayEnabled = intent.getBooleanExtra("overlayEnabled", true);
+                fitCamera = intent.getBooleanExtra("fitCamera", true);
+                contentMode = safeStrOr(intent.getStringExtra("contentMode"), "cover_lyric");
                 pillStyle = safeStrOr(intent.getStringExtra("pillStyle"), "oled");
                 cameraGapPx = Math.max(16, intent.getIntExtra("cameraGap", 28));
+
+                if (!nextLyricsJson.equals(rawLyricsJson)) {
+                    rawLyricsJson = nextLyricsJson;
+                    parseLyricsJson(nextLyricsJson);
+                }
+
+                currentLyric = !lyricCues.isEmpty()
+                    ? resolveLiveLyricHeadline()
+                    : fallbackLyric;
 
                 if (!newCover.equals(currentCoverUrl)) {
                     currentCoverUrl = newCover;
@@ -185,15 +245,23 @@ public class OctavPlaybackService extends Service {
 
                 updateWakeAndAudioFocus();
                 updateMediaSessionAndNotification();
-                mainHandler.post(this::refreshOverlay);
+                mainHandler.post(() -> {
+                    refreshOverlay();
+                    updateLyricTickerState();
+                });
                 break;
 
             case ACTION_FOREGROUND:
                 isAppInForeground = intent.getBooleanExtra("foreground", true);
                 if (isAppInForeground) {
                     isOverlayExpanded = false;
+                } else {
+                    currentLyric = !lyricCues.isEmpty() ? resolveLiveLyricHeadline() : currentLyric;
                 }
-                mainHandler.post(this::refreshOverlay);
+                mainHandler.post(() -> {
+                    refreshOverlay();
+                    updateLyricTickerState();
+                });
                 break;
 
             case ACTION_NOTIF_PREV:
@@ -211,6 +279,7 @@ public class OctavPlaybackService extends Service {
             case ACTION_NOTIF_STOP:
                 dispatchMediaCommand("pause");
                 isPlaying = false;
+                stopLyricTicker();
                 updateWakeAndAudioFocus();
                 removeOverlayView();
                 stopForegroundCompat(true);
@@ -221,29 +290,81 @@ public class OctavPlaybackService extends Service {
         return START_STICKY;
     }
 
+    private void parseLyricsJson(String jsonStr) {
+        lyricCues.clear();
+        if (jsonStr == null || jsonStr.isEmpty()) return;
+        try {
+            JSONArray arr = new JSONArray(jsonStr);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject item = arr.optJSONObject(i);
+                if (item == null) continue;
+                double t = item.optDouble("time", -1d);
+                String text = item.optString("text", "").trim();
+                if (t >= 0d && !text.isEmpty()) {
+                    lyricCues.add(new LyricCue(t, text));
+                }
+            }
+            Collections.sort(lyricCues);
+        } catch (Exception ignored) {
+            lyricCues.clear();
+        }
+    }
+
+    private String resolveLiveLyricHeadline() {
+        if (lyricCues.isEmpty()) {
+            return !currentLyric.isEmpty() ? currentLyric : currentTitle;
+        }
+        double deltaSec = isPlaying
+            ? ((SystemClock.elapsedRealtime() - positionAnchorElapsedMs) / 1000.0d) * playbackRate
+            : 0d;
+        double effectiveSec = (currentTimeMs / 1000.0d) + deltaSec + lyricsOffsetSec;
+
+        LyricCue first = lyricCues.get(0);
+        if (effectiveSec < first.timeSec) {
+            return currentTitle.isEmpty() ? "Intro" : (currentTitle + " • Intro");
+        }
+
+        String active = first.text;
+        for (int i = 0; i < lyricCues.size(); i++) {
+            LyricCue cue = lyricCues.get(i);
+            if (cue.timeSec <= effectiveSec + 0.05d) {
+                active = cue.text;
+            } else {
+                break;
+            }
+        }
+        return active;
+    }
+
+    private void updateLyricTickerState() {
+        if (isPlaying && !isAppInForeground && overlayEnabled && !lyricCues.isEmpty()) {
+            scheduleNextLyricTick();
+        } else {
+            stopLyricTicker();
+        }
+    }
+
+    private void scheduleNextLyricTick() {
+        if (isTickScheduled) return;
+        isTickScheduled = true;
+        mainHandler.postDelayed(lyricTickRunnable, LYRIC_TICK_MS);
+    }
+
+    private void stopLyricTicker() {
+        mainHandler.removeCallbacks(lyricTickRunnable);
+        isTickScheduled = false;
+    }
+
     private void updateWakeAndAudioFocus() {
+        // NOTE: Do NOT call audioManager.requestAudioFocus() from OctavPlaybackService!
+        // Chromium WebView (<audio> / YT.Player) already owns Android AudioFocus for this app;
+        // requesting a second AUDIOFOCUS_GAIN from the service steals focus from WebView and pauses playback after ~50ms.
         if (isPlaying) {
             try {
                 if (wakeLock != null && !wakeLock.isHeld()) {
                     wakeLock.acquire(4 * 60 * 60 * 1000L);
                 }
             } catch (Exception ignored) {}
-
-            if (audioManager != null) {
-                try {
-                    if (audioFocusRequest == null) {
-                        AudioAttributes attrs = new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build();
-                        audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                            .setAudioAttributes(attrs)
-                            .setOnAudioFocusChangeListener(focusChangeListener, mainHandler)
-                            .build();
-                    }
-                    audioManager.requestAudioFocus(audioFocusRequest);
-                } catch (Exception ignored) {}
-            }
         } else {
             try {
                 if (wakeLock != null && wakeLock.isHeld()) {
@@ -256,7 +377,7 @@ public class OctavPlaybackService extends Service {
     private void updateMediaSessionAndNotification() {
         if (currentTitle.isEmpty()) {
             Notification fallback = new Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_fg_mono)
+                .setSmallIcon(R.drawable.ic_stat_octav)
                 .setContentTitle("Octav")
                 .setContentText("Ready to play")
                 .build();
@@ -278,7 +399,7 @@ public class OctavPlaybackService extends Service {
         int stateCode = isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
         PlaybackState state = new PlaybackState.Builder()
             .setActions(actions)
-            .setState(stateCode, currentTimeMs, isPlaying ? 1.0f : 0f)
+            .setState(stateCode, currentTimeMs, isPlaying ? (float) playbackRate : 0f)
             .build();
         mediaSession.setPlaybackState(state);
 
@@ -324,7 +445,7 @@ public class OctavPlaybackService extends Service {
         ).build();
 
         Notification.Builder notifBuilder = new Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_fg_mono)
+            .setSmallIcon(R.drawable.ic_stat_octav)
             .setContentTitle(currentTitle)
             .setContentText(currentArtist.isEmpty() ? "Octav Music" : currentArtist)
             .setSubText(currentLyric.isEmpty() ? null : currentLyric)
@@ -411,6 +532,10 @@ public class OctavPlaybackService extends Service {
         ensureOverlayViews();
         bindOverlayData();
 
+        if (overlayParams != null) {
+            overlayParams.y = isOverlayExpanded ? dp(44) : (fitCamera ? dp(4) : dp(10));
+        }
+
         if (!isOverlayAttached) {
             try {
                 windowManager.addView(overlayRoot, overlayParams);
@@ -432,27 +557,42 @@ public class OctavPlaybackService extends Service {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         );
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            overlayParams.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            overlayParams.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         overlayParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        overlayParams.y = dp(8);
+        overlayParams.y = dp(4);
 
         overlayRoot = new LinearLayout(this);
         overlayRoot.setOrientation(LinearLayout.VERTICAL);
         overlayRoot.setGravity(Gravity.CENTER_HORIZONTAL);
         overlayRoot.setClipToPadding(false);
 
-        // Compact Floating Pill
         compactView = new LinearLayout(this);
-        compactView.setOrientation(LinearLayout.HORIZONTAL);
-        compactView.setGravity(Gravity.CENTER_VERTICAL);
-        compactView.setPadding(dp(10), dp(6), dp(12), dp(6));
-        compactView.setElevation(dp(10));
-        compactView.setOnClickListener(v -> {
+        compactView.setOrientation(LinearLayout.VERTICAL);
+        compactView.setGravity(Gravity.CENTER_HORIZONTAL);
+        View.OnClickListener expandListener = v -> {
             isOverlayExpanded = true;
             refreshOverlay();
-        });
+        };
+        compactView.setOnClickListener(expandListener);
+
+        // Mode A: Unified Compact Floating Pill (centered)
+        compactUnifiedRow = new LinearLayout(this);
+        compactUnifiedRow.setOrientation(LinearLayout.HORIZONTAL);
+        compactUnifiedRow.setGravity(Gravity.CENTER_VERTICAL);
+        compactUnifiedRow.setPadding(dp(12), dp(7), dp(14), dp(7));
+        compactUnifiedRow.setMinimumHeight(dp(34));
+        compactUnifiedRow.setElevation(dp(10));
+        compactUnifiedRow.setOnClickListener(expandListener);
 
         compactCover = new ImageView(this);
         LinearLayout.LayoutParams ccParams = new LinearLayout.LayoutParams(dp(24), dp(24));
@@ -476,12 +616,70 @@ public class OctavPlaybackService extends Service {
         compactLyricText.setTypeface(Typeface.DEFAULT_BOLD);
 
         compactStatusDot = new View(this);
-        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(8), dp(8));
-        compactStatusDot.setLayoutParams(dotParams);
+        compactStatusDot.setLayoutParams(new LinearLayout.LayoutParams(dp(8), dp(8)));
 
-        compactView.addView(compactCover);
-        compactView.addView(compactLyricText);
-        compactView.addView(compactStatusDot);
+        compactUnifiedRow.addView(compactCover);
+        compactUnifiedRow.addView(compactLyricText);
+        compactUnifiedRow.addView(compactStatusDot);
+
+        // Mode B: Split Camera-Cutout Capsule (Left Artwork Pill + Camera Spacer + Right Lyric Pill)
+        compactSplitRow = new LinearLayout(this);
+        compactSplitRow.setOrientation(LinearLayout.HORIZONTAL);
+        compactSplitRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        splitLeftPill = new LinearLayout(this);
+        splitLeftPill.setOrientation(LinearLayout.HORIZONTAL);
+        splitLeftPill.setGravity(Gravity.CENTER_VERTICAL);
+        splitLeftPill.setPadding(dp(6), dp(5), dp(9), dp(5));
+        splitLeftPill.setMinimumHeight(dp(34));
+        splitLeftPill.setElevation(dp(10));
+        splitLeftPill.setOnClickListener(expandListener);
+
+        splitCover = new ImageView(this);
+        LinearLayout.LayoutParams scParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+        scParams.setMarginEnd(dp(6));
+        splitCover.setLayoutParams(scParams);
+        splitCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        clipRounded(splitCover, dp(11));
+
+        splitStatusDot = new View(this);
+        splitStatusDot.setLayoutParams(new LinearLayout.LayoutParams(dp(7), dp(7)));
+
+        splitLeftPill.addView(splitCover);
+        splitLeftPill.addView(splitStatusDot);
+
+        splitCameraSpacer = new View(this);
+        splitCameraSpacer.setLayoutParams(new LinearLayout.LayoutParams(dp(cameraGapPx), dp(1)));
+
+        splitRightPill = new LinearLayout(this);
+        splitRightPill.setOrientation(LinearLayout.HORIZONTAL);
+        splitRightPill.setGravity(Gravity.CENTER_VERTICAL);
+        splitRightPill.setPadding(dp(11), dp(6), dp(11), dp(6));
+        splitRightPill.setMinimumHeight(dp(34));
+        splitRightPill.setElevation(dp(10));
+        splitRightPill.setOnClickListener(expandListener);
+
+        splitLyricText = new TextView(this);
+        LinearLayout.LayoutParams slParams = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        splitLyricText.setLayoutParams(slParams);
+        splitLyricText.setMaxWidth(dp(140));
+        splitLyricText.setSingleLine(true);
+        splitLyricText.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        splitLyricText.setSelected(true);
+        splitLyricText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        splitLyricText.setTypeface(Typeface.DEFAULT_BOLD);
+
+        splitRightPill.addView(splitLyricText);
+
+        compactSplitRow.addView(splitLeftPill);
+        compactSplitRow.addView(splitCameraSpacer);
+        compactSplitRow.addView(splitRightPill);
+
+        compactView.addView(compactUnifiedRow);
+        compactView.addView(compactSplitRow);
 
         // Expanded Dynamic Island Card
         expandedView = new LinearLayout(this);
@@ -600,6 +798,23 @@ public class OctavPlaybackService extends Service {
         return tv;
     }
 
+    private GradientDrawable buildPillBg(int bgColor, int strokeColor, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(bgColor);
+        d.setCornerRadius(dp(radiusDp));
+        d.setStroke(dp(1), strokeColor);
+        return d;
+    }
+
+    private void applyLyricTextsToOverlay(String headline) {
+        String text = "cover_eq".equals(contentMode)
+            ? (currentTitle.isEmpty() ? headline : ("♪ " + currentTitle))
+            : headline;
+        if (compactLyricText != null) compactLyricText.setText(text);
+        if (splitLyricText != null) splitLyricText.setText(text);
+        if (expandedLyric != null) expandedLyric.setText(headline);
+    }
+
     private void bindOverlayData() {
         boolean frosted = "frosted".equals(pillStyle);
         int bgColor = frosted
@@ -611,39 +826,46 @@ public class OctavPlaybackService extends Service {
         int textPrimary = frosted ? Color.parseColor("#0F141E") : Color.WHITE;
         int textSecondary = frosted ? Color.parseColor("#990F141E") : Color.parseColor("#B3FFFFFF");
 
-        GradientDrawable compactBg = new GradientDrawable();
-        compactBg.setColor(bgColor);
-        compactBg.setCornerRadius(dp(22));
-        compactBg.setStroke(dp(1), strokeColor);
-        compactView.setBackground(compactBg);
-
-        GradientDrawable expandedBg = new GradientDrawable();
-        expandedBg.setColor(bgColor);
-        expandedBg.setCornerRadius(dp(24));
-        expandedBg.setStroke(dp(1), strokeColor);
-        expandedView.setBackground(expandedBg);
+        compactUnifiedRow.setBackground(buildPillBg(bgColor, strokeColor, 22));
+        splitLeftPill.setBackground(buildPillBg(bgColor, strokeColor, 20));
+        splitRightPill.setBackground(buildPillBg(bgColor, strokeColor, 20));
+        expandedView.setBackground(buildPillBg(bgColor, strokeColor, 24));
 
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
         dotBg.setColor(isPlaying ? Color.parseColor("#1ED760") : Color.parseColor("#88FFFFFF"));
         compactStatusDot.setBackground(dotBg);
+        splitStatusDot.setBackground(dotBg);
+
+        LinearLayout.LayoutParams spacerParams = (LinearLayout.LayoutParams) splitCameraSpacer.getLayoutParams();
+        spacerParams.width = dp(cameraGapPx);
+        splitCameraSpacer.setLayoutParams(spacerParams);
+
+        boolean lyricOnly = "lyric_only".equals(contentMode);
+        compactCover.setVisibility(lyricOnly ? View.GONE : View.VISIBLE);
+
+        boolean useSplit = fitCamera && !lyricOnly;
+        compactSplitRow.setVisibility(useSplit ? View.VISIBLE : View.GONE);
+        compactUnifiedRow.setVisibility(useSplit ? View.GONE : View.VISIBLE);
 
         String headline = !currentLyric.isEmpty() ? currentLyric : currentTitle;
-        compactLyricText.setText(headline);
+        applyLyricTextsToOverlay(headline);
         compactLyricText.setTextColor(textPrimary);
+        splitLyricText.setTextColor(textPrimary);
 
         expandedTitle.setText(currentTitle);
         expandedTitle.setTextColor(textPrimary);
         expandedArtist.setText(currentArtist);
         expandedArtist.setTextColor(textSecondary);
-        expandedLyric.setText(headline);
         btnPlayPause.setText(isPlaying ? "Pause" : "Play");
 
         if (currentBitmap != null) {
             compactCover.setImageBitmap(currentBitmap);
+            splitCover.setImageBitmap(currentBitmap);
             expandedCover.setImageBitmap(currentBitmap);
         } else {
             compactCover.setImageResource(R.mipmap.ic_launcher_obsidian);
+            splitCover.setImageResource(R.mipmap.ic_launcher_obsidian);
             expandedCover.setImageResource(R.mipmap.ic_launcher_obsidian);
         }
 
@@ -726,15 +948,11 @@ public class OctavPlaybackService extends Service {
     @Override
     public void onDestroy() {
         isServiceRunning = false;
+        stopLyricTicker();
         super.onDestroy();
         removeOverlayView();
         try {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
-        } catch (Exception ignored) {}
-        try {
-            if (audioManager != null && audioFocusRequest != null) {
-                audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            }
         } catch (Exception ignored) {}
         if (mediaSession != null) {
             mediaSession.setActive(false);

@@ -270,13 +270,19 @@ export function App() {
       ? `${track.title} • Intro`
       : track.title || '';
 
+    const lyricsList = Array.isArray(track.lyrics) ? track.lyrics : [];
     const sig = [
       track.id,
       track.title,
       track.artist,
       audio.isPlaying ? '1' : '0',
       activeLyricText,
+      lyricsList.length,
+      Number(audio.lyricsOffset || 0).toFixed(2),
+      Number(audio.playbackSpeed || 1).toFixed(2),
       islandConfig.enabled && islandConfig.outsideApp ? '1' : '0',
+      islandConfig.fitCamera ? '1' : '0',
+      islandConfig.content || 'cover_lyric',
       islandConfig.style,
       islandConfig.cameraGap,
     ].join('|');
@@ -289,10 +295,15 @@ export function App() {
       artist: track.artist,
       cover: track.cover,
       lyric: activeLyricText,
+      lyrics: lyricsList,
+      lyricsOffset: audio.lyricsOffset,
+      playbackRate: audio.playbackSpeed,
       isPlaying: audio.isPlaying,
       duration: audio.duration,
       currentTime: audio.currentTime,
       overlayEnabled: Boolean(islandConfig.enabled && islandConfig.outsideApp),
+      fitCamera: islandConfig.fitCamera !== false,
+      contentMode: islandConfig.content || 'cover_lyric',
       pillStyle: islandConfig.style,
       cameraGap: islandConfig.cameraGap,
     });
@@ -301,9 +312,13 @@ export function App() {
     audio.isPlaying,
     audio.duration,
     audio.currentTime,
+    audio.lyricsOffset,
+    audio.playbackSpeed,
     nativeLyricState,
     islandConfig.enabled,
     islandConfig.outsideApp,
+    islandConfig.fitCamera,
+    islandConfig.content,
     islandConfig.style,
     islandConfig.cameraGap,
   ]);

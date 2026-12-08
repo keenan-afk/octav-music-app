@@ -299,6 +299,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
   const [lyricsOffset, setLyricsOffsetState] = useState(0);
 
   const audioRef = useRef(null);
+  const audioCorsRef = useRef(null);
+  const audioPlainRef = useRef(null);
+  const isCorsFallbackRef = useRef(false);
   const prefetchAudioRef = useRef(null);
   const fadeTimerRef = useRef(null);
   const activeBlobUrlRef = useRef(null);
@@ -535,32 +538,39 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
     };
   }, [currentTrackId, playlistQueue, warmNextQueueTrack]);
 
-  // Initialize HTML5 Audio Element
+  // Initialize HTML5 Audio Elements (CORS-enabled primary for Web Audio DSP + plain non-CORS fallback)
   useEffect(() => {
-    const audio = new Audio();
-    audio.crossOrigin = 'anonymous';
-    audio.preload = 'auto';
-    audio.volume = volumeRef.current;
-    audio.playbackRate = playbackSpeedRef.current;
+    const createManagedAudio = (useCors) => {
+      const el = new Audio();
+      if (useCors) el.crossOrigin = 'anonymous';
+      el.preload = 'auto';
+      el.volume = volumeRef.current;
+      el.playbackRate = playbackSpeedRef.current;
+      el.preservesPitch = true;
+      el.mozPreservesPitch = true;
+      el.webkitPreservesPitch = true;
+      el.playsInline = true;
+      el.setAttribute('playsinline', 'true');
+      el.setAttribute('webkit-playsinline', 'true');
+      return el;
+    };
 
-    // Pitch Locking on HTML5 Audio Element
-    audio.preservesPitch = true;
-    audio.mozPreservesPitch = true;
-    audio.webkitPreservesPitch = true;
-
-    // Critical iOS Safari requirements for lockscreen & background playback
-    audio.playsInline = true;
-    audio.setAttribute('playsinline', 'true');
-    audio.setAttribute('webkit-playsinline', 'true');
+    const audioCors = createManagedAudio(true);
+    const audioPlain = createManagedAudio(false);
 
     // Passive secondary prefetcher to inspect upcoming metadata without saturating background bandwidth
     const prefetchAudio = new Audio();
     prefetchAudio.preload = 'metadata';
     prefetchAudioRef.current = prefetchAudio;
 
-    audioRef.current = audio;
+    audioCorsRef.current = audioCors;
+    audioPlainRef.current = audioPlain;
+    audioRef.current = audioCors;
+    isCorsFallbackRef.current = false;
 
-    const handleLoadedMetadata = () => {
+    const handleLoadedMetadata = (ev) => {
+      const audio = ev.currentTarget;
+      if (audio !== audioRef.current) return;
       // True Track Duration from Full Audio Stream (guard against 30s preview metadata overwriting)
       if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration) && audio.duration > 35) {
         const trueDur = Math.floor(audio.duration);
@@ -583,9 +593,14 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       }
     };
 
-    const handleWaiting = () => setIsLoading(true);
-    const handleCanPlay = () => setIsLoading(false);
-    const handlePlaying = () => {
+    const handleWaiting = (ev) => {
+      if (ev.currentTarget === audioRef.current) setIsLoading(true);
+    };
+    const handleCanPlay = (ev) => {
+      if (ev.currentTarget === audioRef.current) setIsLoading(false);
+    };
+    const handlePlaying = (ev) => {
+      if (ev.currentTarget !== audioRef.current) return;
       setIsPlaying(true);
       setIsLoading(false);
       if ('mediaSession' in navigator) {
@@ -594,7 +609,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
     };
 
     // Direct native timeupdate handler
-    const handleTimeUpdate = () => {
+    const handleTimeUpdate = (ev) => {
+      const audio = ev.currentTarget;
+      if (audio !== audioRef.current) return;
       if (audio.currentTime != null && !isNaN(audio.currentTime)) {
         const cur = audio.currentTime;
         // Skip heavy full-tree React progress re-renders while app is backgrounded
@@ -650,7 +667,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       }
     };
 
-    const handleEnded = () => {
+    const handleEnded = (ev) => {
+      const audio = ev.currentTarget;
+      if (audio !== audioRef.current) return;
       flushListeningStats();
       if (repeatModeRef.current === 'one') {
         listeningTrackerRef.current.lastAudioTime = 0;
@@ -661,7 +680,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       }
     };
 
-    const handlePause = () => {
+    const handlePause = (ev) => {
+      const audio = ev.currentTarget;
+      if (audio !== audioRef.current) return;
       flushListeningStats();
       if (isTrackSwitchingRef.current) return;
       if (isManualPauseRef.current) {
@@ -678,8 +699,45 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       }
     };
 
-    const handleError = () => {
-      console.warn('Audio playback error encountered on stream URL:', audio.src);
+    const handleError = (ev) => {
+      const audio = ev.currentTarget;
+      if (audio !== audioRef.current) return;
+      const failedSrc = audio.src;
+      console.warn('Audio playback error encountered on stream URL:', failedSrc);
+
+      // If primary CORS-enabled element failed on an HTTP(S) CDN stream, retry transparently on non-CORS element
+      if (
+        audio === audioCors &&
+        !isCorsFallbackRef.current &&
+        failedSrc &&
+        /^https?:\/\//i.test(failedSrc) &&
+        audioPlain
+      ) {
+        isCorsFallbackRef.current = true;
+        isTrackSwitchingRef.current = true;
+        try {
+          audioCors.pause();
+          audioCors.removeAttribute('src');
+          audioCors.load();
+        } catch { }
+        audioRef.current = audioPlain;
+        audioPlain.src = failedSrc;
+        audioPlain.volume = volumeRef.current || 1.0;
+        audioPlain.playbackRate = playbackSpeedRef.current || 1.0;
+        isTrackSwitchingRef.current = false;
+        audioPlain
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            setIsLoading(false);
+          })
+          .catch(() => {
+            setIsLoading(false);
+            setIsPlaying(false);
+          });
+        return;
+      }
+
       const cur = currentTrackRef.current;
       if (cur) {
         streamCache.delete(getTrackKey(cur));
@@ -698,25 +756,35 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
     };
 
     const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        if (audio.currentTime != null && !isNaN(audio.currentTime)) {
-          setCurrentTime(audio.currentTime);
+      const activeAudio = audioRef.current;
+      if (!document.hidden && activeAudio) {
+        if (activeAudio.currentTime != null && !isNaN(activeAudio.currentTime)) {
+          setCurrentTime(activeAudio.currentTime);
         }
-        audioEqualizer.ensureActiveDsp();
-        if (isPlayingRef.current && audio.paused && !audio.ended && audio.src) {
-          audio.play().catch(() => { });
+        if (activeAudio === audioCors) {
+          audioEqualizer.ensureActiveDsp();
+        }
+        if (isPlayingRef.current && activeAudio.paused && !activeAudio.ended && activeAudio.src) {
+          activeAudio.play().catch(() => { });
         }
       }
     };
 
-    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
-    audio.addEventListener('waiting', handleWaiting);
-    audio.addEventListener('canplay', handleCanPlay);
-    audio.addEventListener('playing', handlePlaying);
-    audio.addEventListener('timeupdate', handleTimeUpdate);
-    audio.addEventListener('ended', handleEnded);
-    audio.addEventListener('pause', handlePause);
-    audio.addEventListener('error', handleError);
+    const audioListeners = [
+      ['loadedmetadata', handleLoadedMetadata],
+      ['waiting', handleWaiting],
+      ['canplay', handleCanPlay],
+      ['playing', handlePlaying],
+      ['timeupdate', handleTimeUpdate],
+      ['ended', handleEnded],
+      ['pause', handlePause],
+      ['error', handleError],
+    ];
+    for (const el of [audioCors, audioPlain]) {
+      for (const [evt, fn] of audioListeners) {
+        el.addEventListener(evt, fn);
+      }
+    }
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
@@ -735,7 +803,8 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
       ytPlayerRef.current = null;
       try { ytContainerRef.current?.remove?.(); } catch { }
       ytContainerRef.current = null;
-      audio.pause();
+      audioCors.pause();
+      audioPlain.pause();
       if (activeBlobUrlRef.current) {
         try {
           URL.revokeObjectURL(activeBlobUrlRef.current);
@@ -743,14 +812,11 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
         activeBlobUrlRef.current = null;
       }
       prefetchAudio.src = '';
-      audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
-      audio.removeEventListener('waiting', handleWaiting);
-      audio.removeEventListener('canplay', handleCanPlay);
-      audio.removeEventListener('playing', handlePlaying);
-      audio.removeEventListener('timeupdate', handleTimeUpdate);
-      audio.removeEventListener('ended', handleEnded);
-      audio.removeEventListener('pause', handlePause);
-      audio.removeEventListener('error', handleError);
+      for (const el of [audioCors, audioPlain]) {
+        for (const [evt, fn] of audioListeners) {
+          el.removeEventListener(evt, fn);
+        }
+      }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [flushListeningStats]);
@@ -785,8 +851,10 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
     }
 
     if (!audio) return;
-    audioEqualizer.registerAudioElement(audio);
-    audioEqualizer.ensureActiveDsp();
+    if (audio === audioCorsRef.current) {
+      audioEqualizer.registerAudioElement(audio);
+      audioEqualizer.ensureActiveDsp();
+    }
 
     // If audio is in error, has no src, or failed: force re-resolve and reload!
     if (!audio.src || audio.error) {
@@ -1112,8 +1180,20 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
         (track.resolvedStreamUrl && !isPreviewAudioUrl(track.resolvedStreamUrl) ? track.resolvedStreamUrl : '') ||
         (track.audioUrl && !isPreviewAudioUrl(track.audioUrl) ? track.audioUrl : '');
 
-      if (audio) {
-        audioEqualizer.registerAudioElement(audio);
+      // Always reset primary CORS element as active HTML5 player on new track start
+      isCorsFallbackRef.current = false;
+      if (audioPlainRef.current) {
+        isTrackSwitchingRef.current = true;
+        try {
+          audioPlainRef.current.pause();
+          audioPlainRef.current.removeAttribute('src');
+          audioPlainRef.current.load();
+        } catch { }
+        isTrackSwitchingRef.current = false;
+      }
+      if (audioCorsRef.current) {
+        audioRef.current = audioCorsRef.current;
+        audioEqualizer.registerAudioElement(audioCorsRef.current);
       }
       audioEqualizer.ensureActiveDsp();
 
@@ -1130,7 +1210,9 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
           const offlineBlobUrl = await getOfflineTrackUrl(track.id);
           if (playRequestSeqRef.current !== requestId || signal.aborted) return;
           if (offlineBlobUrl) {
-            activeBlobUrlRef.current = offlineBlobUrl;
+            if (offlineBlobUrl.startsWith('blob:')) {
+              activeBlobUrlRef.current = offlineBlobUrl;
+            }
             targetStreamUrl = offlineBlobUrl;
           }
         }
@@ -1273,12 +1355,15 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
                 autoplay: 1,
                 controls: 0,
                 disablekb: 1,
+                enablejsapi: 1,
                 fs: 0,
                 iv_load_policy: 3,
                 modestbranding: 1,
                 playsinline: 1,
                 rel: 0,
-                origin: typeof window !== 'undefined' ? window.location.origin : '',
+                ...(typeof window !== 'undefined' && /^https?:/i.test(window.location?.protocol || '')
+                  ? { origin: window.location.origin }
+                  : {}),
               },
               events: {
                 onReady: (e) => {
@@ -1375,23 +1460,25 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
           try { ytPlayerRef.current?.pauseVideo?.(); } catch { }
         }
         activeEngineRef.current = 'html5';
+        const activeHtmlAudio = audioCorsRef.current || audio;
+        audioRef.current = activeHtmlAudio;
 
-        if (audio && finalUrl) {
+        if (activeHtmlAudio && finalUrl) {
           if (fadeTimerRef.current) {
             clearInterval(fadeTimerRef.current);
             fadeTimerRef.current = null;
           }
-          if (audio.src !== finalUrl) {
-            audio.src = finalUrl;
-            audio.playbackRate = playbackSpeedRef.current || 1.0;
-            audio.currentTime = 0;
+          if (activeHtmlAudio.src !== finalUrl) {
+            activeHtmlAudio.src = finalUrl;
+            activeHtmlAudio.playbackRate = playbackSpeedRef.current || 1.0;
+            activeHtmlAudio.currentTime = 0;
 
             const curVol = volumeRef.current || 1.0;
             const crossfade = crossfadeDurationRef.current || 0;
 
             if (crossfade > 0 && !document.hidden) {
-              audio.volume = 0;
-              audio
+              activeHtmlAudio.volume = 0;
+              activeHtmlAudio
                 .play()
                 .then(() => {
                   if (playRequestSeqRef.current !== requestId || signal.aborted) return;
@@ -1425,8 +1512,8 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
                   setIsLoading(false);
                 });
             } else {
-              audio.volume = curVol;
-              audio
+              activeHtmlAudio.volume = curVol;
+              activeHtmlAudio
                 .play()
                 .then(() => {
                   if (playRequestSeqRef.current !== requestId || signal.aborted) return;
@@ -1465,8 +1552,8 @@ export function useAudioController(user = null, region = 'ID', onPlaybackNotice 
                 });
             }
           } else {
-            if (audio.paused) {
-              audio.play().catch(() => { });
+            if (activeHtmlAudio.paused) {
+              activeHtmlAudio.play().catch(() => { });
             }
             setIsPlaying(true);
             setIsLoading(false);

@@ -1176,3 +1176,140 @@ test('lyricsApi parseLRC supports multi-timestamps, [offset:] header, and keeps 
   assert.equal(delayed.isIntro, true);
   assert.equal(delayed.activeIndex, -1);
 });
+
+
+test('authService uses salted SHA-256 hashing and rejects invalid passwords cleanly', async () => {
+  const { hashPassword, verifyPassword } = await import('../src/services/authService.js');
+  const hash = await hashPassword('SuperSecret!99');
+  assert.match(hash, /^sha256\$[0-9a-f]{24}\$[0-9a-f]{64}$/);
+  assert.equal(await verifyPassword('SuperSecret!99', hash), true);
+  assert.equal(await verifyPassword('WrongPassword', hash), false);
+  const legacy = Buffer.from('LegacyPass123').toString('base64');
+  assert.equal(await verifyPassword('LegacyPass123', legacy), true);
+});
+
+test('androidNativeService savePngToDevice routes through native MediaStore plugin when running in APK', async () => {
+  const { savePngToDevice } = await import('../src/services/androidNativeService.js');
+  const prevWindow = globalThis.window;
+  const savedCalls = [];
+  try {
+    globalThis.window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        Plugins: {
+          OctavPlayback: {
+            savePngImage: async (payload) => {
+              savedCalls.push(payload);
+              return { saved: true, path: `Pictures/Octav/${payload.filename}` };
+            },
+          },
+        },
+      },
+    };
+    const res = await savePngToDevice('data:image/png;base64,AAAA', 'Test_Poster.png');
+    assert.equal(res.saved, true);
+    assert.equal(res.method, 'native');
+    assert.equal(res.path, 'Pictures/Octav/Test_Poster.png');
+    assert.equal(savedCalls.length, 1);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});
+
+test('api _guard restricts CORS origins and enforces rate limits', async () => {
+  const { applyApiCorsAndRateLimit } = await import('../api/_guard.js');
+  const makeRes = () => {
+    const headers = {};
+    let statusCode = 200;
+    let body = null;
+    let ended = false;
+    return {
+      headers,
+      get statusCode() { return statusCode; },
+      get body() { return body; },
+      get ended() { return ended; },
+      setHeader: (k, v) => { headers[k] = v; },
+      status: (c) => {
+        statusCode = c;
+        return {
+          end: () => { ended = true; },
+          json: (j) => { body = j; ended = true; },
+        };
+      },
+    };
+  };
+
+  const res1 = makeRes();
+  const g1 = applyApiCorsAndRateLimit(
+    { method: 'GET', headers: { origin: 'https://evil-site.example', 'x-forwarded-for': '198.51.100.1' } },
+    res1,
+    { maxRequests: 2, windowMs: 60_000 }
+  );
+  assert.equal(g1.ended, false);
+  assert.equal(res1.headers['Access-Control-Allow-Origin'], 'https://octav-music.vercel.app');
+
+  const res2 = makeRes();
+  const g2 = applyApiCorsAndRateLimit(
+    { method: 'GET', headers: { origin: 'https://localhost', 'x-forwarded-for': '198.51.100.1' } },
+    res2,
+    { maxRequests: 2, windowMs: 60_000 }
+  );
+  assert.equal(g2.ended, false);
+  assert.equal(res2.headers['Access-Control-Allow-Origin'], 'https://localhost');
+
+  const res3 = makeRes();
+  const g3 = applyApiCorsAndRateLimit(
+    { method: 'GET', headers: { origin: 'https://localhost', 'x-forwarded-for': '198.51.100.1' } },
+    res3,
+    { maxRequests: 2, windowMs: 60_000 }
+  );
+  assert.equal(g3.ended, true);
+  assert.equal(res3.statusCode, 429);
+});
+
+
+test('offlineCache caches and resolves native Capacitor local audio files bypassing CORS', async () => {
+  localStorage.clear();
+  const prevWindow = globalThis.window;
+  const cachedFiles = new Map();
+  try {
+    globalThis.window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        convertFileSrc: (p) => `https://localhost/_capacitor_file_${p}`,
+        Plugins: {
+          OctavPlayback: {
+            cacheOfflineAudio: async ({ trackId, url }) => {
+              const path = `/data/user/0/com.octav.music/files/octav_offline/${trackId}.audio`;
+              cachedFiles.set(trackId, { path, url });
+              return { cached: true, path, size: 128000 };
+            },
+            getOfflineAudioPath: async ({ trackId }) => {
+              const entry = cachedFiles.get(trackId);
+              return entry ? { exists: true, path: entry.path, size: 128000 } : { exists: false };
+            },
+          },
+        },
+      },
+    };
+
+    const { downloadPlaylistOffline, getOfflineTrackUrl } = await import('../src/services/offlineCache.js');
+    const track = {
+      id: 'trk_offline_1',
+      title: 'Test Offline',
+      artist: 'Octav',
+      audioUrl: 'https://cdn.example.com/audio.mp4',
+    };
+    const res = await downloadPlaylistOffline({ id: 'pl_1', title: 'Offline Test' }, [track]);
+    assert.equal(res.cachedCount, 1);
+    const offlineUrl = await getOfflineTrackUrl('trk_offline_1');
+    assert.equal(
+      offlineUrl,
+      'https://localhost/_capacitor_file_/data/user/0/com.octav.music/files/octav_offline/trk_offline_1.audio'
+    );
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});

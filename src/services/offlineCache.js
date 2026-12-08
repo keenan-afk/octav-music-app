@@ -1,4 +1,10 @@
 import { isPreviewAudioUrl, isYouTubeStreamRef, resolveFullAudioStream } from './musicApi.js';
+import {
+  cacheOfflineAudioNative,
+  deleteOfflineAudioNative,
+  getOfflineAudioUrlNative,
+  isNativeAndroid,
+} from './androidNativeService.js';
 
 const CACHE_NAME = 'octav-offline-audio-v1';
 const STORAGE_KEY_DOWNLOADS = 'octav_downloaded_playlists';
@@ -27,7 +33,12 @@ export function isPlaylistDownloaded(playlistId) {
  * Returns empty string if not cached or Cache API unavailable.
  */
 export async function getOfflineTrackUrl(trackId) {
-  if (!trackId || typeof caches === 'undefined') return '';
+  if (!trackId) return '';
+  if (isNativeAndroid()) {
+    const nativeUrl = await getOfflineAudioUrlNative(trackId);
+    if (nativeUrl) return nativeUrl;
+  }
+  if (typeof caches === 'undefined') return '';
   try {
     const cache = await caches.open(CACHE_NAME);
     const match = await cache.match(getOfflineCacheKey(trackId));
@@ -54,14 +65,15 @@ export async function downloadPlaylistOffline(
   if (!playlist || !Array.isArray(tracks) || tracks.length === 0) {
     throw new Error('Playlist has no tracks to download');
   }
+  const useNativeOffline = isNativeAndroid() && !deps.fetch && !deps.caches;
   const cacheStorage = deps.caches ?? (typeof caches !== 'undefined' ? caches : null);
   const fetcher = deps.fetch ?? (typeof fetch !== 'undefined' ? fetch : null);
   const resolver = deps.resolveFullAudioStream ?? resolveFullAudioStream;
-  if (!cacheStorage || !fetcher) {
+  if (!useNativeOffline && (!cacheStorage || !fetcher)) {
     throw new Error('Offline storage is not supported in this browser');
   }
 
-  const cache = await cacheStorage.open(CACHE_NAME);
+  const cache = useNativeOffline ? null : await cacheStorage.open(CACHE_NAME);
   const downloadedTracks = [];
   let skippedYouTubeCount = 0;
   let skippedFailedCount = 0;
@@ -72,10 +84,18 @@ export async function downloadPlaylistOffline(
     onProgress?.(completed, tracks.length, track);
     try {
       const key = getOfflineCacheKey(track.id);
-      const existing = await cache.match(key);
-      if (existing) {
-        downloadedTracks.push({ ...track, isOfflineCached: true });
-        continue;
+      if (useNativeOffline) {
+        const existingNative = await getOfflineAudioUrlNative(track.id);
+        if (existingNative) {
+          downloadedTracks.push({ ...track, isOfflineCached: true });
+          continue;
+        }
+      } else if (cache) {
+        const existing = await cache.match(key);
+        if (existing) {
+          downloadedTracks.push({ ...track, isOfflineCached: true });
+          continue;
+        }
       }
 
       const streamUrl =
@@ -89,6 +109,16 @@ export async function downloadPlaylistOffline(
       }
       if (isYouTubeStreamRef(streamUrl)) {
         skippedYouTubeCount += 1;
+        continue;
+      }
+
+      if (useNativeOffline) {
+        const cachedNative = await cacheOfflineAudioNative(track.id, streamUrl);
+        if (cachedNative?.path) {
+          downloadedTracks.push({ ...track, isOfflineCached: true });
+          continue;
+        }
+        skippedFailedCount += 1;
         continue;
       }
 
@@ -150,15 +180,16 @@ export async function removePlaylistOffline(playlistId) {
   const remaining = existingList.filter((p) => p.id !== playlistId);
   localStorage.setItem(STORAGE_KEY_DOWNLOADS, JSON.stringify(remaining));
 
-  if (target?.tracks && typeof caches !== 'undefined') {
+  if (target?.tracks) {
     try {
       const stillReferencedIds = new Set(
         remaining.flatMap((p) => (p.tracks || []).map((t) => t.id))
       );
-      const cache = await caches.open(CACHE_NAME);
+      const cache = typeof caches !== 'undefined' ? await caches.open(CACHE_NAME) : null;
       for (const track of target.tracks) {
         if (!stillReferencedIds.has(track.id)) {
-          await cache.delete(getOfflineCacheKey(track.id));
+          if (cache) await cache.delete(getOfflineCacheKey(track.id));
+          await deleteOfflineAudioNative(track.id);
         }
       }
     } catch {}

@@ -16,6 +16,7 @@ import { LiquidToggle } from './LiquidControls';
 import { SmartArtwork } from './SmartArtwork';
 import { SHEET_SPRING } from '../utils/motionConfig';
 import { getSyncedLyricState } from '../services/lyricsApi';
+import { savePngToDevice } from '../services/androidNativeService';
 
 /**
  * Song Poster & Motion Photo Studio
@@ -401,11 +402,9 @@ export function PosterModal({
       ctx.textAlign = 'center';
       ctx.fillText('Octav Music', W / 2, H - 64);
 
-      const link = document.createElement('a');
-      link.download = `Octav-Poster-${(currentTrack.title || 'song').replace(/[^a-z0-9-_]+/gi, '_')}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      onShowToast?.('Poster saved cleanly as PNG');
+      const filename = `Octav-Poster-${(currentTrack.title || 'song').replace(/[^a-z0-9-_]+/gi, '_')}.png`;
+      const res = await savePngToDevice(canvas.toDataURL('image/png'), filename);
+      onShowToast?.(res.method === 'native' ? `Saved to ${res.path || 'Pictures/Octav'}` : 'Poster saved cleanly as PNG');
     } catch (err) {
       console.warn('Poster export failed:', err);
       onShowToast?.('Could not export poster');

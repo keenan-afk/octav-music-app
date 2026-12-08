@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import * as authService from '../services/authService';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
+import {
+  addNativeAuthCallbackListener,
+  consumePendingAuthUrl,
+} from '../services/androidNativeService';
 import { AuthContext } from './useAuth';
 
 export function AuthProvider({ children }) {
@@ -27,6 +31,31 @@ export function AuthProvider({ children }) {
     }
 
     initAuth();
+
+    const handleNativeUrl = async (url) => {
+      if (!url) return;
+      const formatted = await authService.handleOAuthCallbackUrl(url);
+      if (mounted && formatted) {
+        setUser(formatted);
+      }
+    };
+
+    consumePendingAuthUrl().then((pending) => {
+      if (pending) handleNativeUrl(pending);
+    });
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        consumePendingAuthUrl().then((pending) => {
+          if (pending) handleNativeUrl(pending);
+        });
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    const removeAuthListener = addNativeAuthCallbackListener((url) => {
+      handleNativeUrl(url);
+    });
 
     // Listen to real-time Supabase auth state changes
     if (isSupabaseConfigured && supabase) {
@@ -61,12 +90,20 @@ export function AuthProvider({ children }) {
 
       return () => {
         mounted = false;
+        removeAuthListener();
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', onVisibility);
+        }
         subscription.unsubscribe();
       };
     }
 
     return () => {
       mounted = false;
+      removeAuthListener();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
     };
   }, []);
 

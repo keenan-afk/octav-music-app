@@ -3,11 +3,50 @@
  * Seamlessly pairs Supabase Cloud Auth & Metadata with Instant Local Offline Storage
  */
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
+import { isNativeAndroid, openExternalOAuthUrl } from './androidNativeService.js';
 
 const STORAGE_KEY_USERS = 'octav_users_db';
 const LEGACY_STORAGE_KEY_USERS = 'vetra_users_db';
 const STORAGE_KEY_SESSION = 'octav_auth_session';
 const LEGACY_STORAGE_KEY_SESSION = 'vetra_auth_session';
+
+function createRandomSalt(byteLen = 12) {
+  const bytes = new Uint8Array(byteLen);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < byteLen; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function hashPassword(password, salt = createRandomSalt()) {
+  const input = `${salt}:${String(password || '')}`;
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle && typeof TextEncoder !== 'undefined') {
+    const encoded = new TextEncoder().encode(input);
+    const digest = await subtle.digest('SHA-256', encoded);
+    const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+    return `sha256$${salt}$${hex}`;
+  }
+  throw new Error('Secure WebCrypto hashing is unavailable in this environment.');
+}
+
+export async function verifyPassword(password, storedHash) {
+  if (!storedHash) return false;
+  if (storedHash.startsWith('sha256$')) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 3) return false;
+    const recomputed = await hashPassword(password, parts[1]);
+    return recomputed === storedHash;
+  }
+  // Backward-compatible legacy check for older local records before upgrading to salted SHA-256
+  try {
+    return typeof btoa === 'function' && storedHash === btoa(password);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Get 1-2 uppercase clean initials for fallback avatars
@@ -209,12 +248,13 @@ export async function signUp({ username, email, password, displayName }) {
     throw new Error(`An account with email ${cleanEmail} already exists.`);
   }
 
+  const passwordHash = await hashPassword(password);
   const newUser = {
     id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     username: cleanUsername,
     displayName: displayName?.trim() || cleanUsername,
     email: cleanEmail,
-    passwordHash: btoa(password),
+    passwordHash,
     avatar,
     provider: 'password',
     createdAt: Date.now(),
@@ -288,8 +328,15 @@ export async function signIn({ identifier, password }) {
     throw new Error('No Octav account found with that email or username.');
   }
 
-  if (matchedUser.passwordHash && matchedUser.passwordHash !== btoa(password)) {
-    throw new Error('Incorrect password. Please try again.');
+  if (matchedUser.passwordHash) {
+    const valid = await verifyPassword(password, matchedUser.passwordHash);
+    if (!valid) {
+      throw new Error('Incorrect password. Please try again.');
+    }
+    if (!matchedUser.passwordHash.startsWith('sha256$')) {
+      matchedUser.passwordHash = await hashPassword(password);
+      saveUsersDB(users);
+    }
   }
 
   saveSession(matchedUser);
@@ -300,14 +347,18 @@ export async function signIn({ identifier, password }) {
 
 /**
  * Continue with Google (Strict Real Supabase OAuth)
- * No insecure deterministic password shortcuts or spoofed choosers.
+ * - Web/PWA: redirects browser cleanly to Google OAuth
+ * - Capacitor Android APK: launches system browser / Custom Tabs and catches `com.octav.music://auth-callback`
  */
 export async function signInWithGoogle() {
   if (isSupabaseConfigured && supabase) {
+    const native = isNativeAndroid();
+    const redirectTo = native ? 'com.octav.music://auth-callback' : window.location.origin;
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
+        redirectTo,
+        ...(native ? { skipBrowserRedirect: true } : {}),
       },
     });
 
@@ -316,12 +367,58 @@ export async function signInWithGoogle() {
     }
 
     if (data?.url) {
+      if (native) {
+        const opened = await openExternalOAuthUrl(data.url);
+        if (!opened) {
+          throw new Error('Could not launch external browser for Google Sign-In.');
+        }
+        return null;
+      }
       window.location.href = data.url;
       return null;
     }
   }
 
   throw new Error('Google OAuth is not configured on this server. Please sign in with Email & Password.');
+}
+
+export async function handleOAuthCallbackUrl(rawUrl) {
+  if (!rawUrl || !isSupabaseConfigured || !supabase) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    const code = parsed.searchParams.get('code');
+    if (code) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error && data?.session?.user) {
+        const formatted = formatSupabaseUser(data.session.user);
+        saveSession(formatted);
+        migrateGuestDataToUser(formatted.id);
+        return formatted;
+      }
+    }
+
+    const hashStr = String(parsed.hash || '').replace(/^#/, '');
+    if (hashStr) {
+      const hashParams = new URLSearchParams(hashStr);
+      const accessToken = hashParams.get('access_token');
+      const refreshToken = hashParams.get('refresh_token');
+      if (accessToken && refreshToken) {
+        const { data, error } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (!error && data?.session?.user) {
+          const formatted = formatSupabaseUser(data.session.user);
+          saveSession(formatted);
+          migrateGuestDataToUser(formatted.id);
+          return formatted;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('OAuth deep-link callback parse warning:', err);
+  }
+  return null;
 }
 
 /**

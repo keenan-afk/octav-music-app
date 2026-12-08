@@ -297,7 +297,7 @@ export function LibraryView({
               <div className="flex items-center gap-3 min-w-0">
                 {/* Gradient Heart 48x48 */}
                 <div
-                  className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/[0.1] shadow-md"
+                  className="octav-on-media w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 border border-white/[0.1] shadow-md"
                   style={{
                     background:
                       'linear-gradient(135deg, #450af5 0%, #8e8ee5 50%, #c4efd9 100%)',

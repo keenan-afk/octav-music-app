@@ -27,7 +27,9 @@ import {
   isNativeAndroid,
   getOverlayPermissionStatus,
   requestOverlayPermission,
+  deleteOfflineAudioNative,
 } from '../services/androidNativeService';
+import { streamCache } from '../services/musicApi';
 
 const STORAGE_KEY_AUDIO_QUALITY = 'octav_audio_quality';
 
@@ -100,17 +102,37 @@ export function SettingsDrawer({
     onShowToast?.(`Audio quality set to ${quality}`);
   };
 
-  const handleClearCache = () => {
+  const handleClearAudioCache = async () => {
+    try {
+      streamCache.clear();
+      localStorage.removeItem('octav_downloaded_playlists');
+      if (typeof caches !== 'undefined') {
+        await caches.delete('octav-offline-audio-v1');
+      }
+      await deleteOfflineAudioNative('');
+      onShowToast?.('Audio & offline cache cleared (playlists preserved)');
+    } catch {
+      onShowToast?.('Could not clear audio cache');
+    }
+  };
+
+  const handleClearCache = async () => {
     if (
       window.confirm(
-        'Are you sure you want to reset all saved playlists, liked tracks, and audio cache?'
+        'Reset ALL local playlists, liked tracks, listening stats, and cached audio?'
       )
     ) {
       try {
+        streamCache.clear();
+        if (typeof caches !== 'undefined') {
+          await caches.delete('octav-offline-audio-v1');
+        }
+        await deleteOfflineAudioNative('');
         [
           'octav_custom_playlists',
           'octav_liked_tracks',
           'octav_recent_tracks',
+          'octav_downloaded_playlists',
           'octav_region',
           'octav_user_name',
           'octav_audio_quality',
@@ -124,7 +146,7 @@ export function SettingsDrawer({
           'spotify_liquid_region',
         ].forEach((k) => localStorage.removeItem(k));
       } catch {}
-      onShowToast?.('Library and cache reset successfully');
+      onShowToast?.('All local data and cache reset');
       onResetLibrary?.();
       onClose();
       setTimeout(() => window.location.reload(), 400);
@@ -440,19 +462,35 @@ export function SettingsDrawer({
                     </button>
                   </div>
 
-                  {/* 8. Clear Cache & Reset */}
+                  {/* 8. Clear Audio Cache (Safe, keeps library) & Destructive Reset */}
+                  <button
+                    type="button"
+                    onClick={handleClearAudioCache}
+                    className="w-full p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] flex items-center gap-3 text-left transition-colors cursor-pointer group mt-1"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-white/[0.08] flex items-center justify-center text-white/80">
+                      <Trash2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-white block">Clear Audio Cache</span>
+                      <span className="text-[10px] text-white/50 font-medium">
+                        Free offline downloads & stream URLs (keeps playlists)
+                      </span>
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleClearCache}
-                    className="w-full p-3 rounded-2xl hover:bg-red-500/10 border border-transparent hover:border-red-500/20 flex items-center gap-3 text-left transition-colors cursor-pointer group mt-1"
+                    className="w-full p-3 rounded-2xl hover:bg-red-500/10 border border-transparent hover:border-red-500/20 flex items-center gap-3 text-left transition-colors cursor-pointer group"
                   >
                     <div className="w-9 h-9 rounded-xl bg-red-500/10 flex items-center justify-center text-red-400">
                       <Trash2 className="w-4 h-4" />
                     </div>
                     <div>
-                      <span className="text-xs font-bold text-red-400 block">Clear Cache & Reset</span>
+                      <span className="text-xs font-bold text-red-400 block">Reset Library & App Data</span>
                       <span className="text-[10px] text-red-400/60 font-medium">
-                        Clear cached audio & reset app state
+                        Erase all local playlists, likes & settings
                       </span>
                     </div>
                   </button>

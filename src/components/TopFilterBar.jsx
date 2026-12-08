@@ -34,7 +34,7 @@ export function TopFilterBar({
   return (
     <div className="octav-top-sticky sticky top-0 z-30 pt-3 pb-2 px-4 flex items-center justify-between pointer-events-auto backdrop-blur-md bg-[#050507]/40 border-b border-white/[0.04]">
       {/* Left: User Avatar & Filter Capsules */}
-      <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0.5 min-w-0 flex-1 pr-2">
+      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 min-w-0 flex-1 pr-3 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
         {/* User Profile Avatar with Presence Ring */}
         <button
           onClick={onProfileClick}
@@ -76,7 +76,7 @@ export function TopFilterBar({
                 key={filter}
                 variant={isActive ? 'emerald' : 'pill'}
                 onClick={() => onSelectFilter(filter)}
-                className="px-3.5 py-1.5 text-xs rounded-full whitespace-nowrap flex-shrink-0"
+                className="px-3 py-1.5 text-[11px] rounded-full whitespace-nowrap flex-shrink-0"
               >
                 {filter}
               </LiquidGlassButton>

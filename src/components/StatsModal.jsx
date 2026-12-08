@@ -19,6 +19,7 @@ import {
   computeListeningPersona,
 } from '../services/statsService';
 import { useAuth } from '../context/useAuth';
+import { savePngToDevice } from '../services/androidNativeService';
 
 const SLIDE_DURATION_MS = 6500;
 const TOTAL_SLIDES = 5;
@@ -353,12 +354,14 @@ export function StatsModal({
 
       // Download
       const dataUrl = canvas.toDataURL('image/png');
-      const downloadLink = document.createElement('a');
-      downloadLink.download = `Octav_Recap_${activePeriodObj.id}_${displayName.replace(/\s+/g, '_')}.png`;
-      downloadLink.href = dataUrl;
-      downloadLink.click();
+      const filename = `Octav_Recap_${activePeriodObj.id}_${displayName.replace(/\s+/g, '_')}.png`;
+      const res = await savePngToDevice(dataUrl, filename);
 
-      onShowToast?.(`${activePeriodObj.label} Story Card berhasil diunduh!`);
+      onShowToast?.(
+        res.method === 'native'
+          ? `Recap saved to ${res.path || 'Pictures/Octav'}`
+          : `${activePeriodObj.label} Story Card berhasil diunduh!`
+      );
     } catch (e) {
       console.error('Failed generating story card:', e);
       onShowToast?.('Gagal menyimpan story card');
@@ -370,7 +373,7 @@ export function StatsModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-0 md:p-4 bg-black/90 backdrop-blur-2xl select-none animate-in fade-in duration-300">
+    <div className="octav-on-media fixed inset-0 z-[80] flex items-center justify-center p-0 md:p-4 bg-black/90 backdrop-blur-2xl select-none animate-in fade-in duration-300">
       {/* Background Ambience Layer */}
       <div
         className="absolute inset-0 pointer-events-none opacity-40 transition-colors duration-700"

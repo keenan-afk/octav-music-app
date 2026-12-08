@@ -435,6 +435,9 @@
 [data-theme="light"] .octav-on-media .hover\:text-white:hover {
   color: #ffffff !important;
 }
+[data-theme="light"] .octav-on-media .fill-white {
+  fill: #ffffff !important;
+}
 [data-theme="light"] .octav-on-media .text-white\/90,
 [data-theme="light"] .octav-on-media .text-white\/85,
 [data-theme="light"] .octav-on-media .text-white\/80 {
@@ -538,6 +541,20 @@
     0 4px 14px rgba(15, 20, 35, 0.09) !important;
 }
 
+[data-theme="light"] .octav-on-media .liquid-glass-pill,
+[data-theme="light"] .octav-on-media .lg-glass-pill,
+[data-theme="light"] .octav-on-media .lg-glass-btn {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  ) !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 14px rgba(0, 0, 0, 0.35) !important;
+}
+
 [data-theme="light"] .liquid-glass-active-track {
   background: linear-gradient(
     135deg,
@@ -584,6 +601,10 @@
 
 [data-theme="light"] .octav-theme-scope .text-\[\#1ed760\] {
   color: #0c9e44 !important;
+}
+
+[data-theme="light"] .octav-theme-scope .text-amber-300 {
+  color: #b45309 !important;
 }
 
 [data-theme="light"] .octav-theme-scope *:not(.octav-on-media):not(.octav-on-media *) {

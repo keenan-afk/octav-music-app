@@ -3,7 +3,7 @@
   "appName": "Octav",
   "webDir": "dist",
   "android": {
-    "allowMixedContent": true,
+    "allowMixedContent": false,
     "backgroundColor": "#050507"
   }
 }

@@ -115,7 +115,7 @@ export function AvatarUploadModal({ isOpen, onClose, currentAvatar, onSaveAvatar
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 12 }}
             transition={SHEET_SPRING}
-            className="relative w-full max-w-[360px] rounded-[32px] p-5 text-white z-10 flex flex-col gap-4 liquid-glass-dock lg-rim overflow-hidden"
+            className="octav-theme-scope relative w-full max-w-[360px] rounded-[32px] p-5 text-white z-10 flex flex-col gap-4 liquid-glass-dock lg-rim overflow-hidden"
           >
             {/* Top Header */}
             <div className="flex items-center justify-between">

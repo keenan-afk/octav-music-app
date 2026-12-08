@@ -16,18 +16,7 @@ export class ErrorBoundary extends React.Component {
   }
 
   handleReset = () => {
-    try {
-      [
-        'octav_liked_tracks',
-        'octav_recent_tracks',
-        'octav_custom_playlists',
-        'spotify_liquid_liked_tracks',
-        'spotify_liquid_recent_tracks',
-        'spotify_liquid_custom_playlists',
-      ].forEach((k) => localStorage.removeItem(k));
-    } catch (e) {
-      console.warn('Failed clearing cache:', e);
-    }
+    // Preserve user's saved library (liked tracks, custom playlists, history); only reload cleanly.
     this.setState({ hasError: false, error: null });
     window.location.reload();
   };
@@ -43,15 +32,15 @@ export class ErrorBoundary extends React.Component {
 
             <h2 className="text-xl font-black tracking-tight mb-2">Octav Restored</h2>
             <p className="text-xs text-white/60 mb-6 leading-relaxed">
-              A temporary interface state occurred during live reload. Tap below to refresh Octav player.
+              A temporary interface error occurred. Your saved songs and playlists are safe — tap below to reload Octav.
             </p>
 
             <button
               onClick={this.handleReset}
               className="w-full py-3.5 px-5 bg-gradient-to-r from-[#1ed760] to-[#17b14d] text-black font-bold text-sm rounded-full shadow-[0_10px_25px_rgba(30,215,96,0.35)] flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-95 transition-all"
             >
-              <RefreshCw className="w-4 h-4 animate-spin-reverse" />
-              <span>Restore & Refresh</span>
+              <RefreshCw className="w-4 h-4" />
+              <span>Reload Player</span>
             </button>
           </div>
         </div>

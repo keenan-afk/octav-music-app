@@ -2,6 +2,7 @@
 // Tier-2 full-length engine when JioSaavn lacks regional/viral catalog tracks (e.g. Indonesian & TikTok hits).
 // Strictly searches YTMusic Songs (not random user videos), enforces artist/title/duration/variant checks,
 // and verifies oEmbed playability so 0 songs ever fall back to 30-second previews.
+import { applyApiCorsAndRateLimit } from './_guard.js';
 
 const BANNED_VARIANT_PATTERNS = [
   /\bremix\b/i,
@@ -214,15 +215,11 @@ export async function resolveYtMusicSong({ title = '', artist = '', duration = 0
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  const guard = applyApiCorsAndRateLimit(req, res, { windowMs: 60_000, maxRequests: 80 });
+  if (guard.ended) return;
 
-  const title = String(req.query?.title || '').trim();
-  const artist = String(req.query?.artist || '').trim();
+  const title = String(req.query?.title || '').trim().slice(0, 140);
+  const artist = String(req.query?.artist || '').trim().slice(0, 140);
   const duration = Number(req.query?.duration || 0);
   const region = String(req.query?.region || 'ID').toUpperCase();
 

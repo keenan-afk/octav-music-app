@@ -1,4 +1,5 @@
 import { decryptDesEcb } from './_des.js';
+import { applyApiCorsAndRateLimit } from './_guard.js';
 
 function decodeHtmlEntities(str = '') {
   return String(str)
@@ -58,14 +59,10 @@ function normalizeDirectJioSaavnResults(results = []) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  const guard = applyApiCorsAndRateLimit(req, res, { windowMs: 60_000, maxRequests: 100 });
+  if (guard.ended) return;
 
-  const q = String(req.query?.q || '').trim();
+  const q = String(req.query?.q || '').trim().slice(0, 140);
   const limit = Math.min(20, Math.max(1, Number(req.query?.limit || 12)));
   if (!q) {
     return res.status(400).json({ error: 'Missing search query q', results: [] });

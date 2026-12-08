@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { X, Download, Copy, Check, Sparkles } from 'lucide-react';
 import { SmartArtwork } from './SmartArtwork';
 import { OctavLogo } from './OctavLogo';
+import { savePngToDevice } from '../services/androidNativeService';
 
 export function LyricsShareModal({ isOpen, onClose, currentTrack, onShowToast }) {
   const [selectedIndices, setSelectedIndices] = useState([0, 1]);
@@ -229,12 +230,10 @@ export function LyricsShareModal({ isOpen, onClose, currentTrack, onShowToast })
 
       // 8. Trigger Direct PNG Download
       const dataUrl = canvas.toDataURL('image/png');
-      const downloadLink = document.createElement('a');
-      downloadLink.download = `${currentTrack.title.replace(/\s+/g, '_')}_Octav_Story.png`;
-      downloadLink.href = dataUrl;
-      downloadLink.click();
+      const filename = `${currentTrack.title.replace(/\s+/g, '_')}_Octav_Story.png`;
+      const res = await savePngToDevice(dataUrl, filename);
 
-      onShowToast?.('Lyrics Story saved to downloads');
+      onShowToast?.(res.method === 'native' ? `Saved to ${res.path || 'Pictures/Octav'}` : 'Lyrics Story saved to downloads');
     } catch (e) {
       console.error('Failed generating canvas card:', e);
       onShowToast?.('Failed generating PNG: ' + e.message);
@@ -275,7 +274,7 @@ export function LyricsShareModal({ isOpen, onClose, currentTrack, onShowToast })
         {/* 9:16 Story Preview Card */}
         <div
           ref={cardRef}
-          className="relative w-full aspect-[9/13] rounded-3xl p-5 overflow-hidden flex flex-col justify-between border border-white/20 shadow-2xl text-white"
+          className="octav-on-media relative w-full aspect-[9/13] rounded-3xl p-5 overflow-hidden flex flex-col justify-between border border-white/20 shadow-2xl text-white"
           style={{
             background: 'linear-gradient(150deg, rgba(28,28,36,0.92) 0%, rgba(10,10,14,0.96) 100%)',
           }}
